@@ -1,0 +1,22 @@
+pipeline {
+    agent any
+    environment {
+        DOCKER_REGISTRY = 'localhost:5000'
+    }
+    stages {
+        stage('Build Docker Images') {
+            steps {
+                script {
+                    sh './scripts/build_base_images.sh'
+                }
+            }
+        }
+        stage('Deploy Kubernetes Cluster') {
+            steps {
+                script {
+                    sh './scripts/deploy_cluster.sh'
+                }
+            }
+        }
+    }
+}

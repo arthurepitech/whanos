@@ -1,0 +1,22 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hello-c
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: hello-c
+  template:
+    metadata:
+      labels:
+        app: hello-c
+    spec:
+      containers:
+      - name: hello-c
+        image: hello-c
+        imagePullPolicy: Never
+        resources:
+          limits:
+            memory: "512Mi"
+            cpu: "500m"

@@ -1,0 +1,4 @@
+FROM esolang/befunge93
+WORKDIR /app
+COPY . /app
+CMD ["cat", "main.bf"]

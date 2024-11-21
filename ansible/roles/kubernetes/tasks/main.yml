@@ -1,0 +1,10 @@
+- name: Install Kubernetes packages
+  apt:
+    name:
+      - kubelet
+      - kubeadm
+      - kubectl
+    state: present
+
+- name: Initialize Kubernetes cluster
+  shell: kubeadm init --pod-network-cidr=10.244.0.0/16

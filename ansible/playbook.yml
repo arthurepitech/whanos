@@ -1,0 +1,23 @@
+- hosts: all
+  become: true
+  tasks:
+    - name: Install Docker
+      apt:
+        name: docker.io
+        state: present
+    - name: Install Jenkins
+      apt:
+        name: jenkins
+        state: present
+    - name: Install Kubernetes (using kubeadm)
+      apt:
+        name:
+          - kubelet
+          - kubeadm
+          - kubectl
+        state: present
+    - name: Start Jenkins service
+      service:
+        name: jenkins
+        state: started
+        enabled: yes

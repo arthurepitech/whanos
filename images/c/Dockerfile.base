@@ -1,0 +1,4 @@
+FROM gcc:13.2
+WORKDIR /app
+COPY . /app
+CMD ["make"]
