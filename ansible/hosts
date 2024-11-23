@@ -1,0 +1,9 @@
+[master]
+192.168.1.76 ansible_user=root ansible_ssh_pass=epitechM ansible_become=yes
+
+[workers]
+192.168.1.77 ansible_user=root ansible_ssh_pass=epitech1 ansible_become=yes
+192.168.1.79 ansible_user=root ansible_ssh_pass=epitech2 ansible_become=yes
+
+[all:vars]
+ansible_python_interpreter=/usr/bin/python3

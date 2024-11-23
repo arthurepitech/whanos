@@ -1,23 +1,30 @@
 - hosts: all
-  become: true
+  become: yes
   tasks:
-    - name: Install Docker
+    - name: Update apt cache
       apt:
-        name: docker.io
-        state: present
-    - name: Install Jenkins
-      apt:
-        name: jenkins
-        state: present
-    - name: Install Kubernetes (using kubeadm)
+        update_cache: yes
+        cache_valid_time: 3600
+
+    - name: Install common dependencies
       apt:
         name:
-          - kubelet
-          - kubeadm
-          - kubectl
+          - apt-transport-https
+          - ca-certificates
+          - curl
+          - software-properties-common
+          - python3-pip
         state: present
-    - name: Start Jenkins service
-      service:
-        name: jenkins
-        state: started
-        enabled: yes
+
+- hosts: master
+  become: yes
+  roles:
+    - docker
+    - jenkins
+    - kubernetes
+
+- hosts: workers
+  become: yes
+  roles:
+    - docker
+    - kubernetes

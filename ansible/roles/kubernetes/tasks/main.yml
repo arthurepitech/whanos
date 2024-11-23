@@ -1,3 +1,14 @@
+- name: Add Kubernetes apt key
+  apt_key:
+    url: https://packages.cloud.google.com/apt/doc/apt-key.gpg
+    state: present
+
+- name: Add Kubernetes repository
+  apt_repository:
+    repo: deb https://apt.kubernetes.io/ kubernetes-xenial main
+    state: present
+    filename: kubernetes.list
+
 - name: Install Kubernetes packages
   apt:
     name:
@@ -5,6 +16,37 @@
       - kubeadm
       - kubectl
     state: present
+    update_cache: yes
+
+- name: Disable swap
+  command: swapoff -a
+  changed_when: false
+
+- name: Remove swap from fstab
+  replace:
+    path: /etc/fstab
+    regexp: '^([^#].*?\sswap\s+sw\s+.*)$'
+    replace: '# \1'
 
 - name: Initialize Kubernetes cluster
-  shell: kubeadm init --pod-network-cidr=10.244.0.0/16
+  command: kubeadm init --pod-network-cidr=10.244.0.0/16
+  register: kubeadm_init
+  when: inventory_hostname in groups['master']
+
+- name: Create .kube directory
+  file:
+    path: ~/.kube
+    state: directory
+    mode: '0755'
+  when: inventory_hostname in groups['master']
+
+- name: Copy kube config
+  copy:
+    src: /etc/kubernetes/admin.conf
+    dest: ~/.kube/config
+    remote_src: yes
+  when: inventory_hostname in groups['master']
+
+- name: Install Flannel network
+  command: kubectl apply -f https://raw.githubusercontent.com/coreos/flannel/master/Documentation/kube-flannel.yml
+  when: inventory_hostname in groups['master']
