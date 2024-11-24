@@ -1,10 +1,17 @@
 #!/bin/bash
 
-LANGUAGES=("c" "java" "javascript" "python" "befunge")
+if [ -z "$1" ]; then
+  echo "Error: No languages provided."
+  exit 1
+fi
 
-for lang in "${LANGUAGES[@]}"; do
+languages=($1) # Convertir la chaîne en tableau
+
+for lang in "${languages[@]}"; do
   echo "Building base image for $lang..."
-  if ! docker build -t "whanos-$lang-base" -f "images/$lang/Dockerfile.base" .; then
-    echo "Warning: Failed to build $lang base image"
+  if ! docker build -t "whanos-${lang}-base" -f "images/$lang/Dockerfile.base" .; then
+    echo "Warning: Failed to build base image for $lang."
+  else
+    echo "Base image built successfully for $lang."
   fi
 done

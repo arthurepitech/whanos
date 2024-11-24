@@ -6,7 +6,7 @@
         update_cache: yes
         cache_valid_time: 3600
 
-    - name: Install common dependencies
+    - name: proxmox.sh common dependencies
       apt:
         name:
           - apt-transport-https
