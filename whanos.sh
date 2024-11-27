@@ -1,23 +1,11 @@
 #!/bin/bash
 
-# proxmox.sh docker-cli
-./scripts/setup_ssh.sh
+# deploy_whanos
+echo "Deploying Whanos Ansible..."
+ansible-playbook -i ansible/hosts.yml ansible/playbook.yml -v
 if [ $? -ne 0 ]; then
-  echo "setup_ssh.sh failed"
+  echo "Whanos deployment failed"
   exit 1
 fi
+echo "Whanos deployment completed!"
 
-# proxmox.sh deploy_cluster
-./scripts/deploy_cluster.sh
-if [ $? -ne 0 ]; then
-  echo "deploy_cluster.sh failed"
-  exit 1
-fi
-
-# proxmox.sh jenkins_deploy
-DISPLAY_NAME="whanos-java-base"
-./scripts/jenkins_deploy.sh "$DISPLAY_NAME"
-if [ $? -ne 0 ]; then
-  echo "jenkins_deploy.sh failed"
-  exit 1
-fi

@@ -1,39 +1,86 @@
-- name: Install required packages
-  apt:
-    name:
-      - wget
-      - fontconfig
-      - openjdk-17-jre
-    state: present
-    update_cache: yes
+---
+- hosts: master
+  become: yes
+  vars:
+    jenkins_namespace: jenkins
+    jenkins_release_name: jenkins
+    jenkins_chart_version: "4.3.25"
+    ansible_python_interpreter: /usr/bin/python3
+    jenkins_values:
+      controller:
+        adminUser: admin
+        adminPassword: ""
+        resources:
+          requests:
+            cpu: 500m
+            memory: 512Mi
+        javaOpts: "-Djenkins.install.runSetupWizard=false"
+      persistence:
+        enabled: true
+        storageClass: "local-path"
+        size: 5Gi
 
-- name: Create keyrings directory
-  file:
-    path: /usr/share/keyrings
-    state: directory
-    mode: '0755'
+  tasks:
+    - name: Ajouter le dépôt Helm Jenkins
+      command: helm repo add jenkins https://charts.jenkins.io
+      changed_when: false
 
-- name: Download Jenkins GPG key
-  get_url:
-    url: https://pkg.jenkins.io/debian-stable/jenkins.io-2023.key
-    dest: /usr/share/keyrings/jenkins-keyring.asc
-    mode: '0644'
+    - name: Mettre à jour les dépôts Helm
+      command: helm repo update
+      changed_when: false
 
-- name: Add Jenkins repository
-  apt_repository:
-    repo: "deb [signed-by=/usr/share/keyrings/jenkins-keyring.asc] https://pkg.jenkins.io/debian-stable binary/"
-    state: present
-    filename: jenkins
-    update_cache: yes
+    - name: Créer un fichier de valeurs personnalisées
+      copy:
+        content: "{{ jenkins_values | to_nice_yaml }}"
+        dest: "/tmp/jenkins-values.yaml"
 
-- name: Install Jenkins
-  apt:
-    name: jenkins
-    state: present
-    update_cache: yes
+    - name: Installer Jenkins avec Helm
+      command: >
+        helm upgrade --install {{ jenkins_release_name }} 
+        jenkins/jenkins 
+        --namespace {{ jenkins_namespace }} 
+        --version {{ jenkins_chart_version }}
+        --values /tmp/jenkins-values.yaml
+      register: jenkins_install
+      changed_when: "'deployed' in jenkins_install.stdout"
 
-- name: Ensure Jenkins service is running
-  service:
-    name: jenkins
-    state: started
-    enabled: yes
+    - name: Récupérer le mot de passe admin
+      shell: >
+        kubectl get secret --namespace {{ jenkins_namespace }} {{ jenkins_release_name }} 
+        -o jsonpath="{.data.jenkins-admin-password}" | base64 --decode
+      register: jenkins_admin_password
+      changed_when: false
+
+    - name: Afficher les informations de connexion
+      debug:
+        msg:
+          - "Jenkins installé dans l'espace de noms {{ jenkins_namespace }}"
+          - "Nom d'utilisateur: admin"
+          - "Mot de passe: {{ jenkins_admin_password.stdout }}"
+
+    - name: Créer un service NodePort (optionnel)
+      k8s:
+        definition:
+          apiVersion: v1
+          kind: Service
+          metadata:
+            name: jenkins-nodeport
+            namespace: "{{ jenkins_namespace }}"
+          spec:
+            type: NodePort
+            selector:
+              app.kubernetes.io/name: jenkins
+              app.kubernetes.io/instance: "{{ jenkins_release_name }}"
+            ports:
+              - port: 8080
+                targetPort: 8080
+                nodePort: 30080
+        state: present
+
+  post_tasks:
+    - name: Instructions de connexion
+      debug:
+        msg:
+          - "Accédez à Jenkins via :"
+          - "- NodePort: http://[NODE_IP]:30080"
+          - "- Port-forward: kubectl port-forward -n {{ jenkins_namespace }} svc/{{ jenkins_release_name }} 8080:8080"

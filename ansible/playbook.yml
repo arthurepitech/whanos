@@ -1,30 +1,10 @@
-- hosts: all
-  become: yes
-  tasks:
-    - name: Update apt cache
-      apt:
-        update_cache: yes
-        cache_valid_time: 3600
-
-    - name: proxmox.sh common dependencies
-      apt:
-        name:
-          - apt-transport-https
-          - ca-certificates
-          - curl
-          - software-properties-common
-          - python3-pip
-        state: present
-
-- hosts: master
+---
+- hosts: master_group
   become: yes
   roles:
-    - docker
-    - jenkins
-    - kubernetes
+    - { role: k3s-cluster, k3s_role: master }
 
 - hosts: workers
   become: yes
   roles:
-    - docker
-    - kubernetes
+    - { role: k3s-cluster, k3s_role: worker }
