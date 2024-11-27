@@ -1,86 +1,45 @@
----
-- hosts: master
-  become: yes
-  vars:
-    jenkins_namespace: jenkins
-    jenkins_release_name: jenkins
-    jenkins_chart_version: "4.3.25"
-    ansible_python_interpreter: /usr/bin/python3
-    jenkins_values:
-      controller:
-        adminUser: admin
-        adminPassword: ""
-        resources:
-          requests:
-            cpu: 500m
-            memory: 512Mi
-        javaOpts: "-Djenkins.install.runSetupWizard=false"
-      persistence:
-        enabled: true
-        storageClass: "local-path"
-        size: 5Gi
+- name: Copier le fichier values.yml de la machine locale vers la VM
+  ansible.builtin.copy:
+    src: "/home/frcjules/Documents/B-DOP-500-NCE-5-1-whanos-arthur.dos-santos/ansible/roles/jenkins/files/values.yml"  # Chemin local vers le fichier
+    dest: "/tmp/jenkins-values.yml"  # Chemin sur la machine distante (VM master)
+    mode: '0644'
 
-  tasks:
-    - name: Ajouter le dépôt Helm Jenkins
-      command: helm repo add jenkins https://charts.jenkins.io
-      changed_when: false
+- name: Ajouter le dépôt Helm Jenkins
+  ansible.builtin.shell:
+    cmd: "helm repo add jenkins https://charts.jenkins.io && helm repo update"
+    creates: /home/{{ ansible_user }}/.helm/repository/jenkins
+  register: helm_repo_add
+  failed_when: helm_repo_add.failed
 
-    - name: Mettre à jour les dépôts Helm
-      command: helm repo update
-      changed_when: false
+- name: Vérifier si le dépôt Jenkins a été ajouté
+  ansible.builtin.command:
+    cmd: "helm repo list"
+  register: helm_repo_list
+  changed_when: false
 
-    - name: Créer un fichier de valeurs personnalisées
-      copy:
-        content: "{{ jenkins_values | to_nice_yaml }}"
-        dest: "/tmp/jenkins-values.yaml"
+- name: Afficher les dépôts Helm disponibles
+  ansible.builtin.debug:
+    msg: "{{ helm_repo_list.stdout }}"
 
-    - name: Installer Jenkins avec Helm
-      command: >
-        helm upgrade --install {{ jenkins_release_name }} 
-        jenkins/jenkins 
-        --namespace {{ jenkins_namespace }} 
-        --version {{ jenkins_chart_version }}
-        --values /tmp/jenkins-values.yaml
-      register: jenkins_install
-      changed_when: "'deployed' in jenkins_install.stdout"
+- name: Installer Jenkins via Helm
+  kubernetes.core.helm:
+    name: jenkins
+    chart_ref: jenkins/jenkins
+    release_namespace: jenkins
+    create_namespace: true
+    values_files:
+      - "/tmp/jenkins-values.yml"  # Le fichier copié sur la machine distante
+    kubeconfig: /home/{{ ansible_user }}/.kube/config
 
-    - name: Récupérer le mot de passe admin
-      shell: >
-        kubectl get secret --namespace {{ jenkins_namespace }} {{ jenkins_release_name }} 
-        -o jsonpath="{.data.jenkins-admin-password}" | base64 --decode
-      register: jenkins_admin_password
-      changed_when: false
+- name: Récupérer le mot de passe initial Jenkins
+  ansible.builtin.shell:
+    cmd: "kubectl get secret --namespace jenkins jenkins -o jsonpath='{.data.jenkins-admin-password}' | base64 --decode"
+  register: jenkins_password
+  environment:
+    KUBECONFIG: /home/{{ ansible_user }}/.kube/config
 
-    - name: Afficher les informations de connexion
-      debug:
-        msg:
-          - "Jenkins installé dans l'espace de noms {{ jenkins_namespace }}"
-          - "Nom d'utilisateur: admin"
-          - "Mot de passe: {{ jenkins_admin_password.stdout }}"
-
-    - name: Créer un service NodePort (optionnel)
-      k8s:
-        definition:
-          apiVersion: v1
-          kind: Service
-          metadata:
-            name: jenkins-nodeport
-            namespace: "{{ jenkins_namespace }}"
-          spec:
-            type: NodePort
-            selector:
-              app.kubernetes.io/name: jenkins
-              app.kubernetes.io/instance: "{{ jenkins_release_name }}"
-            ports:
-              - port: 8080
-                targetPort: 8080
-                nodePort: 30080
-        state: present
-
-  post_tasks:
-    - name: Instructions de connexion
-      debug:
-        msg:
-          - "Accédez à Jenkins via :"
-          - "- NodePort: http://[NODE_IP]:30080"
-          - "- Port-forward: kubectl port-forward -n {{ jenkins_namespace }} svc/{{ jenkins_release_name }} 8080:8080"
+- name: Afficher les informations de connexion Jenkins
+  ansible.builtin.debug:
+    msg:
+      - "Nom d'utilisateur: admin"
+      - "Mot de passe: {{ jenkins_password.stdout }}"
