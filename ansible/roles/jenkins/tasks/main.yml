@@ -28,7 +28,7 @@
     release_namespace: jenkins
     create_namespace: true
     values_files:
-      - "/tmp/jenkins-values.yml"  # Le fichier copié sur la machine distante
+      - "/tmp/jenkins-values.yml"
     kubeconfig: /home/{{ ansible_user }}/.kube/config
 
 - name: Récupérer le mot de passe initial Jenkins
