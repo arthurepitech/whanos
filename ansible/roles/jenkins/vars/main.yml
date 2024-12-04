@@ -1,0 +1,8 @@
+# vars/main.yml
+jenkins_pod_name: jenkins-0
+jenkins_namespace: jenkins
+jenkins_home: /var/jenkins_home
+jenkins_job_files: "jenkins.yaml"
+values_file_local_path: "/home/frcjules/Documents/B-DOP-500-NCE-5-1-whanos-arthur.dos-santos/ansible/roles/jenkins/files/values.yml"
+groovy_file_local_path: "/home/frcjules/Documents/B-DOP-500-NCE-5-1-whanos-arthur.dos-santos/ansible/roles/jenkins/files/jenkins_jobs_dsl.groovy"
+playbook_dir: "/home/frcjules/Documents/B-DOP-500-NCE-5-1-whanos-arthur.dos-santos/ansible"

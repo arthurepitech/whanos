@@ -29,25 +29,25 @@ L'infrastructure Whanos est composée de plusieurs composants clés :
 
 #### Cluster Kubernetes
 - **Nœud maître (master)**
-  - 2 cœurs CPU
-  - 2 Go RAM
-  - 10 Go stockage
+    - 2 cœurs CPU
+    - 2 Go RAM
+    - 10 Go stockage
 - **Nœuds workers (x2)**
-  - 1 cœur CPU chacun
-  - 1 Go RAM chacun
-  - 10 Go stockage chacun
+    - 1 cœur CPU chacun
+    - 1 Go RAM chacun
+    - 10 Go stockage chacun
 
 ### Conteneurisation
 - Utilisation de Docker pour la création d'images
 - Support de 5 langages de programmation :
-  - Java (Maven)
-  - Python
-  - JavaScript (Node.js)
-  - C (Make)
-  - Befunge93
+    - Java (Maven)
+    - Python
+    - JavaScript (Node.js)
+    - C (Make)
+    - Befunge93
 - Pour chaque langage, deux types de Dockerfiles sont disponibles :
-  - `Dockerfile.base` : Image de base pour la compilation
-  - `Dockerfile.standalone` : Image de production
+    - `Dockerfile.base` : Image de base pour la compilation
+    - `Dockerfile.standalone` : Image de production
 
 ### Pipeline CI/CD
 Jenkins assure l'automatisation avec :
@@ -74,9 +74,9 @@ Jenkins assure l'automatisation avec :
 ### Configuration de Proxmox
 1. Installer Proxmox VE 8.0+ sur le serveur physique
 2. Créer trois conteneurs LXC :
-   - Master : 2 CPU, 2GB RAM, 10GB stockage
-   - Worker1 : 1 CPU, 1GB RAM, 10GB stockage
-   - Worker2 : 1 CPU, 1GB RAM, 10GB stockage
+    - Master : 2 CPU, 2GB RAM, 10GB stockage
+    - Worker1 : 1 CPU, 1GB RAM, 10GB stockage
+    - Worker2 : 1 CPU, 1GB RAM, 10GB stockage
 
 ### Configuration SSH
 Le script `setup_ssh.sh` configure automatiquement l'accès SSH :
@@ -87,9 +87,9 @@ Le script `setup_ssh.sh` configure automatiquement l'accès SSH :
 ### Configuration de Jenkins
 1. Installation via Ansible
 2. Configuration initiale :
-   - Accès à l'interface web sur le port 8080
-   - Installation des plugins recommandés
-   - Création du pipeline CI/CD
+    - Accès à l'interface web sur le port 8080
+    - Installation des plugins recommandés
+    - Création du pipeline CI/CD
 
 ## 📦 Images Docker
 
@@ -100,24 +100,24 @@ Chaque langage dispose de deux types d'images :
 
 ### Langages supportés
 1. **Java (Maven)**
-   - Base : maven:3.9.5
-   - Standalone : openjdk:21
+    - Base : maven:3.9.5
+    - Standalone : openjdk:21
 
 2. **Python**
-   - Base : python:3.12
-   - Standalone : python:3.12 avec dépendances
+    - Base : python:3.12
+    - Standalone : python:3.12 avec dépendances
 
 3. **JavaScript (Node.js)**
-   - Base : node:20.9
-   - Standalone : node:20.9 avec npm install
+    - Base : node:20.9
+    - Standalone : node:20.9 avec npm install
 
 4. **C (Make)**
-   - Base : gcc:13.2
-   - Standalone : gcc:13.2 avec compilation
+    - Base : gcc:13.2
+    - Standalone : gcc:13.2 avec compilation
 
 5. **Befunge93**
-   - Base : esolang/befunge93
-   - Standalone : esolang/befunge93 avec interpréteur
+    - Base : esolang/befunge93
+    - Standalone : esolang/befunge93 avec interpréteur
 
 ## 🚀 Déploiement
 

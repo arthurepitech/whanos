@@ -1,0 +1,80 @@
+jenkins:
+  systemMessage: "Welcome to Whanos Infrastructure"
+
+  authorizationStrategy:
+    roleBased:
+      roles:
+        global:
+          - name: "admin"
+            description: "Whanos Administrator"
+            permissions:
+              - "Overall/Administer"
+            entries:
+              - user: "admin"
+
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: admin
+          name: "Administrator"
+          password: "${ADMIN_PASSWORD}"
+
+security:
+  globalJobDslSecurityConfiguration:
+    useScriptSecurity: false
+
+jobs:
+  - script: >
+      folder('Whanos base images') {
+        description('Folder for Whanos base images')
+      }
+      
+      folder('Projects') {
+        description('Folder for Whanos projects')
+      }
+
+      // Base image build jobs
+      ['c', 'java', 'javascript', 'python', 'befunge'].each { lang ->
+        freeStyleJob("Whanos base images/whanos-${lang}") {
+          steps {
+            shell("docker build -t whanos-${lang} -f Dockerfile.base .")
+          }
+        }
+      }
+
+      // Build all base images job
+      freeStyleJob('Whanos base images/Build all base images') {
+        steps {
+          ['c', 'java', 'javascript', 'python', 'befunge'].each { lang ->
+            downstreamParameterized {
+              trigger("Whanos base images/whanos-${lang}")
+            }
+          }
+        }
+      }
+
+      // Link project job
+      freeStyleJob('link-project') {
+        parameters {
+          stringParam('GIT_URL', '', 'Git repository URL')
+          stringParam('PROJECT_NAME', '', 'Project name')
+        }
+        steps {
+          dsl {
+            text('''
+              freeStyleJob("Projects/${PROJECT_NAME}") {
+                scm {
+                  git('${GIT_URL}')
+                }
+                triggers {
+                  scm('* * * * *')
+                }
+                steps {
+                  // Add steps for containerization and deployment
+                }
+              }
+            ''')
+          }
+        }
+      }
