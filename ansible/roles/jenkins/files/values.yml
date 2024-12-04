@@ -1,0 +1,90 @@
+controller:
+  # L'image Jenkins
+  image:
+    repository: jenkins/jenkins
+    tag: lts
+
+  # Informations d'administrateur
+  admin:
+    username: admin
+    password: admin
+
+  # Ressources
+  resources:
+    limits:
+      cpu: "2"
+      memory: "4Gi"
+    requests:
+      cpu: "1"
+      memory: "2Gi"
+
+  # Variables d'environnement
+  containerEnv:
+    - name: CASC_JENKINS_CONFIG
+      value: /var/jenkins_home/casc_configs/jenkins.yaml
+    - name: DOCKER_HOST
+      value: tcp://docker:2375
+    - name: JAVA_OPTS
+      value: -Djenkins.install.runSetupWizard=false
+
+  # Plugins à installer
+  installPlugins:
+    - kubernetes:latest
+    - workflow-aggregator:latest
+    - git:latest
+    - job-dsl:latest
+    - docker-workflow:latest
+    - docker-plugin:latest
+    - docker-build-step:latest
+    - credentials:latest
+    - credentials-binding:latest
+    - kubernetes-credentials-provider:latest
+    - pipeline-stage-view:latest
+    - blueocean:latest
+
+  # Service NodePort
+  service:
+    type: NodePort
+    port: 8080
+    targetPort: 8080
+    nodePort: 30080
+
+  # Persistence
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClass: local-path
+
+  # Volumes et montage
+  volumes:
+    - name: docker-sock
+      hostPath:
+        path: /var/run/docker.sock
+    - name: docker-bin
+      hostPath:
+        path: /usr/bin/docker
+    - name: casc-config-volume
+      configMap:
+        name: jenkins-casc-config
+
+  volumeMounts:
+    - name: docker-sock
+      mountPath: /var/run/docker.sock
+    - name: docker-bin
+      mountPath: /usr/bin/docker
+    - name: casc-config-volume
+      mountPath: /var/jenkins_home/casc_configs
+
+agent:
+  enabled: true
+  resources:
+    limits:
+      cpu: "1"
+      memory: "2Gi"
+    requests:
+      cpu: "500m"
+      memory: "1Gi"
+  nodeSelector:
+    kubernetes.io/os: linux
+
+namespace: jenkins

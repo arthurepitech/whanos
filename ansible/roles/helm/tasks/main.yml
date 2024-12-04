@@ -1,0 +1,81 @@
+- name: Ensure Python3 and pip3 are installed
+  ansible.builtin.apt:
+    name:
+      - python3
+      - python3-pip
+    state: present
+    update_cache: yes
+
+- name: Install required Python libraries
+  ansible.builtin.pip:
+    name:
+      - kubernetes
+      - openshift
+    state: present
+    executable: pip3
+    extra_args: "--break-system-packages"
+
+- name: Download Helm installation script
+  ansible.builtin.get_url:
+    url: https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
+    dest: /tmp/get_helm.sh
+    mode: '0755'
+
+- name: Install Helm
+  ansible.builtin.command: /tmp/get_helm.sh
+  args:
+    creates: /usr/local/bin/helm
+
+- name: Add Kubernetes Dashboard Helm repository
+  ansible.builtin.command:
+    cmd: helm repo add kubernetes-dashboard https://kubernetes.github.io/dashboard/
+  register: helm_repo_add
+  changed_when: "'already exists' not in helm_repo_add.stdout"
+
+- name: Update Helm repositories
+  ansible.builtin.command: helm repo update
+
+- name: Deploy Kubernetes Dashboard
+  ansible.builtin.command: >-
+    helm upgrade --install kubernetes-dashboard
+    kubernetes-dashboard/kubernetes-dashboard
+    --create-namespace
+    --namespace kubernetes-dashboard
+    --kubeconfig {{ kubeconfig_path }}
+
+- name: Create ServiceAccount for admin-user
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: ServiceAccount
+      metadata:
+        name: admin-user
+        namespace: kubernetes-dashboard
+    kubeconfig: "{{ kubeconfig_path }}"
+
+- name: Create ClusterRoleBinding for admin-user
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: rbac.authorization.k8s.io/v1
+      kind: ClusterRoleBinding
+      metadata:
+        name: kubernetes-dashboard-admin
+      subjects:
+        - kind: ServiceAccount
+          name: admin-user
+          namespace: kubernetes-dashboard
+      roleRef:
+        kind: ClusterRole
+        name: cluster-admin
+        apiGroup: rbac.authorization.k8s.io
+    kubeconfig: "{{ kubeconfig_path }}"
+
+- name: Fetch admin-user token
+  ansible.builtin.command: kubectl -n kubernetes-dashboard create token admin-user --kubeconfig {{ kubeconfig_path }}
+  register: admin_user_token
+
+- name: Display admin-user token
+  ansible.builtin.debug:
+    msg: "Admin-user token: {{ admin_user_token.stdout }}"

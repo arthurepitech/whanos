@@ -1,0 +1,45 @@
+- hosts: all
+  become: yes
+  vars:
+    kubeconfig_path: "/home/{{ ansible_user }}/.kube/config"
+  tasks:
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+        cache_valid_time: 3600
+
+    - name: Install common dependencies
+      apt:
+        name:
+          - apt-transport-https
+          - ca-certificates
+          - curl
+          - software-properties-common
+        state: present
+
+- hosts: master
+  become: true
+  vars:
+    k3s_config_file: "/etc/rancher/k3s/k3s.yaml"  # Localisation du fichier kubeconfig sur le master
+    kubeconfig_path: "/home/{{ ansible_user }}/.kube/config"
+  tasks:
+    - name: Copy K3s kubeconfig to user directory
+      copy:
+        src: "{{ k3s_config_file }}"
+        dest: "{{ kubeconfig_path }}"
+        remote_src: yes
+        mode: "0644"
+
+    - name: Set ownership of kubeconfig file
+      file:
+        path: "{{ kubeconfig_path }}"
+        owner: "{{ ansible_user }}"
+        group: "{{ ansible_user }}"
+        state: file
+        mode: "0644"
+
+    - name: Set KUBECONFIG environment variable
+      lineinfile:
+        path: /home/{{ ansible_user }}/.bashrc
+        line: 'export KUBECONFIG={{ kubeconfig_path }}'
+      become: yes

@@ -1,0 +1,17 @@
+---
+- name: Générer un token K3s sécurisé
+  set_fact:
+    k3s_cluster_token: "{{ lookup('password', '/dev/null chars=ascii_letters,digits length=32') }}"
+  run_once: true
+  delegate_to: localhost
+
+- name: Installer les prérequis
+  apt:
+    name:
+      - curl
+      - software-properties-common
+    state: present
+    update_cache: yes
+
+- name: Installer K3s selon le rôle
+  include_tasks: "roles/k3s-cluster/tasks/{{ k3s_role }}.yml"
