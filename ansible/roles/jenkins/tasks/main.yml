@@ -1,8 +1,3 @@
-- name: Installer Jenkins via Helm
-  kubernetes.core.helm_repository:
-    name: jenkins
-    repo_url: https://charts.jenkins.io
-
 - name: Créer un ConfigMap avec le fichier CASC Jenkins
   kubernetes.core.k8s:
     state: present
