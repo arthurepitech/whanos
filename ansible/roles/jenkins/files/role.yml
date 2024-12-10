@@ -2,7 +2,7 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: jenkins-secrets-role
-  namespace: jenkins
+  namespace: whanos
 rules:
   - apiGroups: [""]
     resources: ["secrets"]
@@ -12,11 +12,11 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: jenkins-secrets-rolebinding
-  namespace: jenkins
+  namespace: whanos
 subjects:
   - kind: ServiceAccount
     name: jenkins
-    namespace: jenkins
+    namespace: whanos
 roleRef:
   kind: Role
   name: jenkins-secrets-role

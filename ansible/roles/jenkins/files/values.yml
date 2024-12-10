@@ -1,90 +1,99 @@
 controller:
-  # L'image Jenkins
-  image:
-    repository: jenkins/jenkins
-    tag: lts
-
-  # Informations d'administrateur
+  # When enabling LDAP or another non-Jenkins identity source, the built-in admin account will no longer exist.
+  # If you disable the non-Jenkins identity store and instead use the Jenkins internal one,
+  # you should revert controller.adminUser to your preferred admin user:
   admin:
     username: admin
     password: admin
+  # The port the service listens on (32000 for NodePort, 8080 for LoadBalancer and ClusterIP)
+  servicePort: 8080
+  nodePort: 32000
+  # For minikube, set this to NodePort, elsewhere use LoadBalancer
+  # Use ClusterIP if your setup includes ingress controller
+  serviceType: NodePort
+  podName: "jenkins"
 
-  # Ressources
-  resources:
-    limits:
-      cpu: "2"
-      memory: "4Gi"
-    requests:
-      cpu: "1"
-      memory: "2Gi"
-
-  # Variables d'environnement
-  containerEnv:
-    - name: CASC_JENKINS_CONFIG
-      value: /var/jenkins_home/casc_configs/jenkins.yaml
-    - name: DOCKER_HOST
-      value: tcp://docker:2375
-    - name: JAVA_OPTS
-      value: -Djenkins.install.runSetupWizard=false
-
-  # Plugins à installer
   installPlugins:
     - kubernetes:latest
     - workflow-aggregator:latest
     - git:latest
+    - configuration-as-code:latest
+
+  # List of plugins to install in addition to those listed in controller.installPlugins
+  additionalPlugins:
+    - role-strategy:latest
     - job-dsl:latest
-    - docker-workflow:latest
-    - docker-plugin:latest
-    - docker-build-step:latest
+    - parameterized-trigger:latest
+    - github:latest
     - credentials:latest
-    - credentials-binding:latest
-    - kubernetes-credentials-provider:latest
-    - pipeline-stage-view:latest
-    - blueocean:latest
+    - ws-cleanup:latest
 
-  # Service NodePort
-  service:
-    type: NodePort
-    port: 8080
-    targetPort: 8080
-    nodePort: 30080
+  additionalSecrets:
+    - name: "jenkins-ssh-key-private"
+      value: |
+        # REDACTED_SSH_PRIVATE_KEY
 
-  # Persistence
-  persistence:
-    enabled: true
-    size: 10Gi
-    storageClass: local-path
+  JCasC:
+    defaultConfig: true
+    configScripts:
+      welcome-message: |
+        jenkins:
+          systemMessage: Welcome to our CI\CD server. This Jenkins is Whanos-powered instance!.
+      credentials-config: |
+        credentials:
+          system:
+            domainCredentials:
+              - credentials:
+                  - basicSSHUserPrivateKey:
+                      scope: GLOBAL
+                      id: "jenkins-ssh-key"
+                      username: "git"
+                      description: "SSH key for git"
+                      privateKeySource:
+                        directEntry:
+                          privateKey: ${jenkins-ssh-key-private}
+      security-global: |
+        security:
+          globalJobDslSecurityConfiguration:
+            useScriptSecurity: false
+          gitHostKeyVerificationConfiguration:
+            sshHostKeyVerificationStrategy:
+              manuallyProvidedKeyVerificationStrategy:
+                approvedHostKeys: |-
+                  bitbucket.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIazEu89wgQZ4bqs3d63QSMzYVa0MuJ2e2gKTKqu+UUO
+                  git.assembla.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN+whKLd9tzS4IIbZD7rCgly2LNxlvxef4JvwSaL/YZ7
+                  github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+                  gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf
 
-  # Volumes et montage
+      job-config: |
+        jobs:
+          - file: /tmp/whanos/job_dsl.groovy
+serviceAccountAgent:
+  create: false
+  name: "jenkins"
+persistence:
+  enabled: true
   volumes:
-    - name: docker-sock
+    # - name: docker
+    #   hostPath:
+    #     path: /var/run/docker.sock
+    #     type: Socket
+    - name: whanos
       hostPath:
-        path: /var/run/docker.sock
-    - name: docker-bin
-      hostPath:
-        path: /usr/bin/docker
-    - name: casc-config-volume
-      configMap:
-        name: jenkins-casc-config
+        path: /tmp/whanos
+        type: Directory
 
-  volumeMounts:
-    - name: docker-sock
-      mountPath: /var/run/docker.sock
-    - name: docker-bin
-      mountPath: /usr/bin/docker
-    - name: casc-config-volume
-      mountPath: /var/jenkins_home/casc_configs
+  mounts:
+    - name: whanos
+      mountPath: /tmp/whanos
+    # - name: docker
+    #   mountPath: /var/run/docker.sock
 
 agent:
-  enabled: true
-  resources:
-    limits:
-      cpu: "1"
-      memory: "2Gi"
-    requests:
-      cpu: "500m"
-      memory: "1Gi"
-  nodeSelector:
-    kubernetes.io/os: linux
-
-namespace: jenkins
+  runAsUser: 0
+  runAsGroup: 0
+  privileged: true
+  volumes:
+    # - type: HostPath
+    #   hostPath: /var/run/docker.sock
+    #   mountPath: /var/run/docker.sock

@@ -1,14 +1,24 @@
 ---
+# Première étape : Installation du master K3s
 - hosts: master_group
   become: yes
   vars:
     kubeconfig_path: /etc/rancher/k3s/k3s.yaml
   roles:
-#    - { role: k3s-cluster, k3s_role: master }
-#    - helm
-    - jenkins
+    - { role: k3s-cluster, k3s_role: master }
 
+# Deuxième étape : Installation des workers K3s
 - hosts: workers
   become: yes
   roles:
-#    - { role: k3s-cluster, k3s_role: worker }
+    - { role: k3s-cluster, k3s_role: worker }
+
+# Troisième étape : Installation des outils supplémentaires sur le master
+- hosts: master_group
+  become: yes
+  vars:
+    kubeconfig_path: /etc/rancher/k3s/k3s.yaml
+  roles:
+    - docker
+    - helm
+    - jenkins

@@ -21,6 +21,37 @@
     state: started
     enabled: yes
 
+- name: Remove existing /tmp/whanos directory if it exists
+  ansible.builtin.file:
+    path: /tmp/whanos
+    state: absent
+
+- name: Créer le répertoire /tmp/whanos
+  ansible.builtin.file:
+    path: /tmp/whanos
+    state: directory
+    mode: '0755'
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+
+- name: Copier le job_dsl.groovy les workers
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/roles/jenkins/files/job_dsl.groovy"
+    dest: /tmp/whanos/job_dsl.groovy
+
+- name: Copier le script whanos.sh les workers
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/roles/jenkins/files/whanos.sh"
+    dest: /tmp/whanos/whanos.sh
+
+- name: Apply correct permissions recursively to /tmp/whanos
+  ansible.builtin.file:
+    path: /tmp/whanos
+    mode: '0755'
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    recurse: yes
+
 # Nouvelle section : Configuration de kubectl pour les nœuds workers
 - name: Copier le kubeconfig depuis le master
   fetch:
