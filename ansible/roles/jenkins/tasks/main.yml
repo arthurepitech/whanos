@@ -12,7 +12,16 @@
 - name: Créer le secret Jenkins
   kubernetes.core.k8s:
     state: present
-    definition: "{{ lookup('template', 'jenkins-secret.yml') }}"
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: jenkins-admin-secret
+        namespace: whanos
+      type: Opaque
+      data:
+        jenkins-admin-user: "{{ 'admin' | b64encode }}"
+        jenkins-admin-password: "{{ jenkins_admin_password | b64encode }}"
     kubeconfig: "/home/{{ ansible_user }}/.kube/config"
 
 - name: Copier le fichier de valeurs Helm pour Jenkins
