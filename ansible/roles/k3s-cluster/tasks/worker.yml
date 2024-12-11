@@ -44,6 +44,11 @@
     src: "{{ playbook_dir }}/roles/jenkins/files/whanos.sh"
     dest: /tmp/whanos/whanos.sh
 
+- name: Copier les Images sur les workers
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../images"
+    dest: /tmp/whanos/images
+
 - name: Apply correct permissions recursively to /tmp/whanos
   ansible.builtin.file:
     path: /tmp/whanos

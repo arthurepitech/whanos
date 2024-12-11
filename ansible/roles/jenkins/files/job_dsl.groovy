@@ -38,7 +38,7 @@ availableLanguages.each { lang ->
             shell("""
                 set -e
                 echo "Building base image for $lang"
-                docker build -t whanos-${lang}:base -f /tmp/whanos_repo/images/${lang}/Dockerfile.base .
+                docker build -t whanos-${lang}:base -f /tmp/whanos/images/${lang}/Dockerfile.base .
             """.stripIndent())
         }
     }
@@ -50,7 +50,7 @@ availableLanguages.each { lang ->
             shell("""
                 set -e
                 echo "Building standalone image for $lang"
-                docker build -t whanos-${lang}:standalone -f /tmp/whanos_repo/images/${lang}/Dockerfile.standalone .
+                docker build -t whanos-${lang}:standalone -f /tmp/whanos/images/${lang}/Dockerfile.standalone .
             """.stripIndent())
         }
     }
