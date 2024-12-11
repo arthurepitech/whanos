@@ -5,6 +5,7 @@ controller:
   admin:
     username: admin
     existingSecret: "jenkins-admin-secret"
+    userKey: "jenkins-admin-user"
     passwordKey: "jenkins-admin-password"
   # The port the service listens on (32000 for NodePort, 8080 for LoadBalancer and ClusterIP)
   servicePort: 8080
