@@ -1,3 +1,13 @@
+- name: Encoder le mot de passe Jenkins en base64
+  set_fact:
+    jenkins_password_b64: "{{ jenkins_password | b64encode }}"
+
+- name: Créer le secret Jenkins
+  kubernetes.core.k8s:
+    state: present
+    definition: "{{ lookup('template', 'jenkins-secret.yml') }}"
+    kubeconfig: "/home/{{ ansible_user }}/.kube/config"
+
 - name: Créer le namespace Whanos si nécessaire
   kubernetes.core.k8s:
     state: present
