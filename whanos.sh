@@ -11,11 +11,19 @@ if [ -z "$JENKINS_PASSWORD" ]; then
     exit 1
 fi
 
+# Créer le fichier vault temporaire
+echo "jenkins_password: \"$JENKINS_PASSWORD\"" > /tmp/vault.yml
+
+# Chiffrer le fichier avec ansible-vault
+ansible-vault encrypt /tmp/vault.yml --vault-password-file <(echo "whanos")
+
 # deploy_whanos
 echo "Deploying Whanos Ansible..."
-ansible-playbook -i ansible/hosts.yml ansible/playbook.yml -vv --extra-vars "jenkins_password=$JENKINS_PASSWORD"
-if [ $? -ne 0 ]; then
-    echo "Whanos deployment failed"
-    exit 1
-fi
+ansible-playbook -i ansible/hosts.yml ansible/playbook.yml -vv \
+  --vault-password-file <(echo "whanos") \
+  --extra-vars "@/tmp/vault.yml"
+
+# Nettoyer
+rm -f /tmp/vault.yml
+
 echo "Whanos deployment completed!"
