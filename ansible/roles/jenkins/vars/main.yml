@@ -1,8 +1,16 @@
-# vars/main.yml
-jenkins_pod_name: jenkins-0
-jenkins_namespace: jenkins
-jenkins_home: /var/jenkins_home
-jenkins_job_files: "jenkins.yaml"
-values_file_local_path: "/home/frcjules/Documents/B-DOP-500-NCE-5-1-whanos-arthur.dos-santos/ansible/roles/jenkins/files/values.yml"
-groovy_file_local_path: "/home/frcjules/Documents/B-DOP-500-NCE-5-1-whanos-arthur.dos-santos/ansible/roles/jenkins/files/jenkins_jobs_dsl.groovy"
-playbook_dir: "/home/frcjules/Documents/B-DOP-500-NCE-5-1-whanos-arthur.dos-santos/ansible"
+---
+jenkins_admin_username: admin
+jenkins_admin_password: admin
+jenkins_url: "http://localhost:8080"
+jenkins_home: /var/lib/jenkins
+
+# Credentials Git par défaut (à surcharger)
+git_username: git
+git_password: password
+
+# Credentials Registry par défaut (à surcharger)
+registry_username: registry
+registry_password: password
+
+jenkins_cli_jar: /var/cache/jenkins/war/WEB-INF/jenkins-cli.jar
+whanos_images_path: /opt/whanos/images

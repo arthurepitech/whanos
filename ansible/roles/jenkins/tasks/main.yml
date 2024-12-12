@@ -1,50 +1,150 @@
-- name: Créer un ConfigMap avec le fichier CASC Jenkins
-  kubernetes.core.k8s:
+---
+- name: Installation des dépendances Jenkins
+  apt:
+    name: 
+      - curl
+      - gnupg
+      - python3-pip
+      - gettext-base
     state: present
-    kind: ConfigMap
-    name: jenkins-casc-config
-    namespace: "{{ jenkins_namespace }}"
-    resource_definition:
-      apiVersion: v1
-      kind: ConfigMap
-      metadata:
-        name: jenkins-casc-config
-        namespace: "{{ jenkins_namespace }}"
-      data:
-        jenkins.yaml: "{{ lookup('file', '/{{ playbook_dir }}/roles/jenkins/files/jenkins.yaml') }}"
-    kubeconfig: /home/{{ ansible_user }}/.kube/config
+    update_cache: yes
 
-- name: Copier le fichier de valeurs Jenkins
-  ansible.builtin.copy:
-    src: "{{ playbook_dir }}/roles/jenkins/files/values.yml"
-    dest: /tmp/values.yml
-
-- name: Apply Jenkins Role
-  kubernetes.core.k8s:
+- name: Installation du module python-jenkins
+  pip:
+    name: python-jenkins
     state: present
-    definition: "{{ lookup('file', '/{{ playbook_dir }}/roles/jenkins/files/role.yml') }}"
-    kubeconfig: /home/{{ ansible_user }}/.kube/config
 
-- name: Installer Jenkins via Helm
-  kubernetes.core.helm:
+- name: Ajout du repository Java 17
+  apt_repository:
+    repo: ppa:openjdk-r/ppa
+    state: present
+    update_cache: yes
+
+- name: Installation de Java 17
+  apt:
+    name: openjdk-17-jdk
+    state: present
+    update_cache: yes
+
+- name: Ajout de la clé GPG Jenkins
+  apt_key:
+    url: https://pkg.jenkins.io/debian-stable/jenkins.io-2023.key
+    state: present
+
+- name: Ajout du repository Jenkins
+  apt_repository:
+    repo: deb https://pkg.jenkins.io/debian-stable binary/
+    state: present
+    update_cache: yes
+
+- name: Installation de Jenkins
+  apt:
     name: jenkins
-    chart_ref: jenkins/jenkins
-    release_namespace: "{{ jenkins_namespace }}"
-    create_namespace: true
-    values_files:
-      - "/tmp/values.yml"
-    kubeconfig: /home/{{ ansible_user }}/.kube/config
-    wait: true
+    state: present
+    update_cache: yes
 
-- name: Récupérer le mot de passe initial Jenkins
-  ansible.builtin.shell:
-    cmd: "kubectl get secret --namespace {{ jenkins_namespace }} jenkins -o jsonpath='{.data.jenkins-admin-password}' | base64 --decode"
+- name: Configuration des permissions Jenkins
+  file:
+    path: "{{ item }}"
+    owner: jenkins
+    group: jenkins
+    mode: '0755'
+    state: directory
+  with_items:
+    - /var/lib/jenkins
+    - /var/log/jenkins
+    - /var/cache/jenkins
+
+- name: Configuration de Java pour Jenkins
+  lineinfile:
+    path: /etc/default/jenkins
+    regexp: '^JAVA_HOME='
+    line: 'JAVA_HOME=/usr/lib/jvm/java-17-openjdk-arm64'
+    create: yes
+
+- name: Configuration du port Jenkins
+  lineinfile:
+    path: /etc/default/jenkins
+    regexp: '^HTTP_PORT='
+    line: 'HTTP_PORT=8080'
+    create: yes
+
+- name: Démarrage du service Jenkins
+  systemd:
+    name: jenkins
+    state: restarted
+    daemon_reload: yes
+    enabled: yes
+
+- name: Attente que Jenkins soit disponible
+  wait_for:
+    port: 8080
+    delay: 10
+    timeout: 300
+
+- name: Affichage du mot de passe initial Jenkins
+  command: cat /var/lib/jenkins/secrets/initialAdminPassword
   register: jenkins_password
-  environment:
-    kubeconfig: /home/{{ ansible_user }}/.kube/config
+  changed_when: false
 
-- name: Afficher les informations de connexion Jenkins
-  ansible.builtin.debug:
-    msg:
-      - "Nom d'utilisateur: admin"
-      - "Mot de passe: {{ jenkins_password.stdout }}"
+- name: Afficher le mot de passe
+  debug:
+    var: jenkins_password.stdout
+
+- name: Installation des plugins Jenkins
+  jenkins_plugin:
+    name: "{{ item }}"
+    state: present
+    url_username: admin
+    url_password: "{{ jenkins_password.stdout }}"
+    url: http://localhost:8080
+    timeout: 120
+  with_items:
+    - git
+    - folder
+    - workflow-aggregator
+    - parameterized-trigger
+    - docker-workflow
+    - kubernetes
+    - kubernetes-cli
+    - docker-plugin
+
+- name: Créer le dossier "Whanos base images"
+  jenkins_job:
+    name: "Whanos base images"
+    config: "{{ lookup('template', 'whanos-base-images-folder.xml.j2') }}"
+    user: admin
+    password: "{{ jenkins_password.stdout }}"
+    url: http://localhost:8080
+
+- name: Créer le dossier "Projects"
+  jenkins_job:
+    name: "Projects"
+    config: "{{ lookup('template', 'projects-folder.xml.j2') }}"
+    user: admin
+    password: "{{ jenkins_password.stdout }}"
+    url: http://localhost:8080
+
+- name: Créer le job "link-project"
+  jenkins_job:
+    name: "link-project"
+    config: "{{ lookup('template', 'link-project.xml.j2') }}"
+    user: admin
+    password: "{{ jenkins_password.stdout }}"
+    url: http://localhost:8080
+
+- name: Créer le dossier scripts Jenkins
+  file:
+    path: /var/lib/jenkins/scripts
+    state: directory
+    owner: jenkins
+    group: jenkins
+    mode: '0755'
+
+- name: Copier le script de création de job
+  template:
+    src: create-project-job.sh.j2
+    dest: /var/lib/jenkins/scripts/create-project-job.sh
+    owner: jenkins
+    group: jenkins
+    mode: '0755'

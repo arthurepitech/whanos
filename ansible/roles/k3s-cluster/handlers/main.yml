@@ -1,6 +1,0 @@
----
-- name: Redémarrer K3s
-  systemd:
-    name: k3s
-    state: restarted
-    enabled: yes

@@ -1,5 +1,10 @@
-FROM gcc:13.2
-WORKDIR /app
-COPY . /app
+FROM gcc:13.2 as builder
+
+WORKDIR /build
+COPY app/ .
 RUN make
+
+FROM debian:bullseye-slim
+WORKDIR /app
+COPY --from=builder /build/compiled-app .
 CMD ["./compiled-app"]

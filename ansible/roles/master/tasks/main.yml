@@ -1,0 +1,41 @@
+---
+- name: Créer le répertoire pour le registry
+  file:
+    path: "/var/lib/registry"
+    state: directory
+    mode: '0755'
+
+- name: Installation de k3s sur le master
+  shell: |
+    curl -sfL https://get.k3s.io | sh -s - --node-ip={{ ansible_host }} --docker
+  args:
+    creates: /usr/local/bin/k3s
+  register: k3s_master_install
+
+- name: Attente que k3s soit prêt
+  wait_for:
+    path: /etc/rancher/k3s/k3s.yaml
+    state: present
+    delay: 10
+    timeout: 300
+
+- name: Création du répertoire .kube
+  file:
+    path: "/root/.kube"
+    state: directory
+    mode: '0700'
+
+- name: Copie du fichier kubeconfig
+  copy:
+    src: /etc/rancher/k3s/k3s.yaml
+    dest: "/root/.kube/config"
+    remote_src: yes
+
+- name: Récupération du token de jonction
+  shell: cat /var/lib/rancher/k3s/server/node-token
+  register: k3s_token_raw
+  changed_when: false
+
+- name: Stockage du token
+  set_fact:
+    k3s_token: "{{ k3s_token_raw.stdout }}" 

@@ -1,0 +1,90 @@
+---
+- job:
+    name: "link-project"
+    project-type: freestyle
+    parameters:
+      - string:
+          name: GIT_URL
+          description: "URL du dépôt Git"
+          trim: true
+      - string:
+          name: PROJECT_NAME
+          description: "Nom du projet"
+          trim: true
+      - string:
+          name: GIT_CREDENTIALS_ID
+          description: "ID des credentials Git (optionnel)"
+          trim: true
+    builders:
+      - shell: |
+          #!/bin/bash
+          
+          # Création du job pour le projet
+          cat << EOF > "/var/lib/jenkins/jobs/Projects/${PROJECT_NAME}/config.xml"
+          <?xml version='1.1' encoding='UTF-8'?>
+          <project>
+            <actions/>
+            <description>Projet Whanos: ${PROJECT_NAME}</description>
+            <keepDependencies>false</keepDependencies>
+            <properties/>
+            <scm class="hudson.plugins.git.GitSCM">
+              <configVersion>2</configVersion>
+              <userRemoteConfigs>
+                <hudson.plugins.git.UserRemoteConfig>
+                  <url>${GIT_URL}</url>
+                  <credentialsId>${GIT_CREDENTIALS_ID}</credentialsId>
+                </hudson.plugins.git.UserRemoteConfig>
+              </userRemoteConfigs>
+              <branches>
+                <hudson.plugins.git.BranchSpec>
+                  <name>*/main</name>
+                </hudson.plugins.git.BranchSpec>
+              </branches>
+            </scm>
+            <triggers>
+              <hudson.triggers.SCMTrigger>
+                <spec>* * * * *</spec>
+              </hudson.triggers.SCMTrigger>
+            </triggers>
+            <builders>
+              <hudson.tasks.Shell>
+                <command>
+                  #!/bin/bash
+                  
+                  # Détection du type de projet
+                  if [ -f "Makefile" ]; then
+                    LANG_TYPE="c"
+                  elif [ -f "pom.xml" ]; then
+                    LANG_TYPE="java"
+                  elif [ -f "package.json" ]; then
+                    LANG_TYPE="javascript"
+                  elif [ -f "requirements.txt" ]; then
+                    LANG_TYPE="python"
+                  elif [ -f "app/main.bf" ]; then
+                    LANG_TYPE="befunge"
+                  else
+                    echo "Type de projet non supporté"
+                    exit 1
+                  fi
+                  
+                  # Construction de l'image
+                  if [ -f "Dockerfile" ]; then
+                    docker build -t "${PROJECT_NAME}:latest" .
+                  else
+                    docker build -t "${PROJECT_NAME}:latest" -f "images/${LANG_TYPE}/Dockerfile.standalone" .
+                  fi
+                  
+                  # Push vers le registry local
+                  docker tag "${PROJECT_NAME}:latest" "localhost:5000/${PROJECT_NAME}:latest"
+                  docker push "localhost:5000/${PROJECT_NAME}:latest"
+                  
+                  # Déploiement si whanos.yml existe
+                  if [ -f "whanos.yml" ]; then
+                    # Création/mise à jour du déploiement Kubernetes
+                    kubectl apply -f whanos.yml
+                  fi
+                </command>
+              </hudson.tasks.Shell>
+            </builders>
+          </project>
+          EOF 

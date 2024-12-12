@@ -1,0 +1,75 @@
+---
+- name: Création du répertoire pour le registry
+  file:
+    path: "{{ registry_storage_path }}"
+    state: directory
+    mode: '0755'
+
+- name: Création du namespace pour le registry
+  k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{ registry_namespace }}"
+
+- name: Déploiement du registry Docker
+  k8s:
+    state: present
+    definition:
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: docker-registry
+        namespace: "{{ registry_namespace }}"
+      spec:
+        replicas: "{{ registry_replicas }}"
+        selector:
+          matchLabels:
+            app: docker-registry
+        template:
+          metadata:
+            labels:
+              app: docker-registry
+          spec:
+            containers:
+            - name: registry
+              image: registry:2
+              ports:
+                - containerPort: "{{ docker_registry_port }}"
+              volumeMounts:
+                - name: registry-storage
+                  mountPath: /var/lib/registry
+            volumes:
+              - name: registry-storage
+                hostPath:
+                  path: "{{ registry_storage_path }}"
+
+- name: Attente que le registry soit prêt
+  k8s_info:
+    kind: Pod
+    namespace: "{{ registry_namespace }}"
+    label_selectors:
+      - app=docker-registry
+  register: registry_pods
+  until: registry_pods.resources | length > 0 and registry_pods.resources[0].status.phase == "Running"
+  retries: 30
+  delay: 10
+
+- name: Exposition du registry
+  k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: docker-registry
+        namespace: "{{ registry_namespace }}"
+      spec:
+        type: NodePort
+        ports:
+          - port: "{{ docker_registry_port }}"
+            targetPort: "{{ docker_registry_port }}"
+        selector:
+          app: docker-registry 

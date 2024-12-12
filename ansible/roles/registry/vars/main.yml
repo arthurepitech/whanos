@@ -1,0 +1,5 @@
+---
+registry_namespace: registry
+registry_storage_path: /var/lib/registry
+docker_registry_port: 5000
+registry_replicas: 1 
