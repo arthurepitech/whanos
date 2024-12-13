@@ -51,16 +51,3 @@
       - "/tmp/values.yml"
     kubeconfig: "/home/{{ ansible_user }}/.kube/config"
     wait: true
-
-- name: Récupérer le mot de passe initial Jenkins
-  ansible.builtin.shell:
-    cmd: "kubectl get secret --namespace whanos jenkins -o jsonpath='{.data.jenkins-admin-password}' | base64 --decode"
-  register: jenkins_password
-  environment:
-    kubeconfig: /home/{{ ansible_user }}/.kube/config
-
-- name: Afficher les informations de connexion Jenkins
-  ansible.builtin.debug:
-    msg:
-      - "Nom d'utilisateur: admin"
-      - "Mot de passe: {{ jenkins_password.stdout }}"

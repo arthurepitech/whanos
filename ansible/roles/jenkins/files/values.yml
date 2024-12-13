@@ -1,17 +1,21 @@
 controller:
-  # When enabling LDAP or another non-Jenkins identity source, the built-in admin account will no longer exist.
-  # If you disable the non-Jenkins identity store and instead use the Jenkins internal one,
-  # you should revert controller.adminUser to your preferred admin user:
+  usePodSecurityContext: true
+  runAsUser: 0
+  runAsGroup: 0
+  containerSecurityContext:
+    runAsUser: 0
+    runAsGroup: 0
+    readOnlyRootFilesystem: false
+    allowPrivilegeEscalation: true
+
   admin:
     username: admin
     existingSecret: "jenkins-admin-secret"
     userKey: "jenkins-admin-user"
     passwordKey: "jenkins-admin-password"
-  # The port the service listens on (32000 for NodePort, 8080 for LoadBalancer and ClusterIP)
+
   servicePort: 8080
   nodePort: 32000
-  # For minikube, set this to NodePort, elsewhere use LoadBalancer
-  # Use ClusterIP if your setup includes ingress controller
   serviceType: NodePort
   podName: "jenkins"
 
@@ -21,7 +25,6 @@ controller:
     - git:latest
     - configuration-as-code:latest
 
-  # List of plugins to install in addition to those listed in controller.installPlugins
   additionalPlugins:
     - role-strategy:latest
     - job-dsl:latest
@@ -66,35 +69,39 @@ controller:
                   git.assembla.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN+whKLd9tzS4IIbZD7rCgly2LNxlvxef4JvwSaL/YZ7
                   github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
                   gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf
-
       job-config: |
         jobs:
           - file: /tmp/whanos/job_dsl.groovy
+
 serviceAccountAgent:
   create: false
   name: "jenkins"
+
 persistence:
   enabled: true
   volumes:
-    # - name: docker
-    #   hostPath:
-    #     path: /var/run/docker.sock
-    #     type: Socket
+    - name: docker
+      hostPath:
+        path: /var/run/docker.sock
+        type: ""
     - name: whanos
       hostPath:
         path: /tmp/whanos
         type: Directory
-
   mounts:
     - name: whanos
       mountPath: /tmp/whanos
-    # - name: docker
-    #   mountPath: /var/run/docker.sock
+    - name: docker
+      mountPath: /var/run/docker.sock
 
 agent:
   runAsUser: 0
   runAsGroup: 0
   privileged: true
+  securityContext:
+    runAsUser: 0
+    runAsGroup: 0
+    allowPrivilegeEscalation: true
   volumes:
     - type: HostPath
       hostPath: /var/run/docker.sock

@@ -39,10 +39,10 @@
     src: "{{ playbook_dir }}/roles/jenkins/files/job_dsl.groovy"
     dest: /tmp/whanos/job_dsl.groovy
 
-- name: Copier le script whanos.sh les workers
+- name: Copier le dossiers scripts les workers
   ansible.builtin.copy:
-    src: "{{ playbook_dir }}/roles/jenkins/files/whanos.sh"
-    dest: /tmp/whanos/whanos.sh
+    src: "{{ playbook_dir }}/roles/jenkins/files/scripts/"
+    dest: /tmp/whanos/scripts
 
 - name: Copier les Images sur les workers
   ansible.builtin.copy:
