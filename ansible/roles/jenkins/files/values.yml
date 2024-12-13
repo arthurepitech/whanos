@@ -102,6 +102,11 @@ agent:
     runAsUser: 0
     runAsGroup: 0
     allowPrivilegeEscalation: true
+    readOnlyRootFilesystem: false
+  workingDir: "/root/agent"
+  envVars:
+    - name: HOME
+      value: "/root"
   volumes:
     - type: HostPath
       hostPath: /var/run/docker.sock
@@ -109,3 +114,16 @@ agent:
     - type: HostPath
       hostPath: /tmp/whanos
       mountPath: /tmp/whanos
+  additionalContainers: []
+  hostNetworking: false
+  yamlTemplate: |-
+    spec:
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+      containers:
+      - name: jnlp
+        securityContext:
+          runAsUser: 0
+          runAsGroup: 0
+          privileged: true
