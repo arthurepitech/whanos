@@ -1,28 +1,22 @@
 #!/bin/bash
-LANGUAGE=()
+LANGUAGE=""
 
 if [[ -f Makefile ]]; then
-	LANGUAGE+=("c")
-    echo ${LANGUAGE[@]}
+    echo "c"
     exit 0
-fi
-if [[ -f app/pom.xml ]]; then
-	LANGUAGE+=("java")
-    echo ${LANGUAGE[@]}
+elif [[ -f app/pom.xml ]]; then
+    echo "java"
     exit 0
-fi
-if [[ -f package.json ]]; then
-	LANGUAGE+=("javascript")
-    echo ${LANGUAGE[@]}
+elif [[ -f package.json ]]; then
+    echo "javascript"
     exit 0
-fi
-if [[ -f requirements.txt ]]; then
-	LANGUAGE+=("python")
-    echo ${LANGUAGE[@]}
+elif [[ -f requirements.txt ]]; then
+    echo "python"
     exit 0
-fi
-if [[ -f app/main.bf ]]; then
-    LANGUAGE+=("befunge")
-    echo ${LANGUAGE[@]}
+elif [[ -f app/main.bf ]]; then
+    echo "befunge"
     exit 0
+else
+    echo "Error: No recognized project type found" >&2
+    exit 1
 fi

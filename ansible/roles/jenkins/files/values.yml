@@ -83,7 +83,7 @@ persistence:
     - name: docker
       hostPath:
         path: /var/run/docker.sock
-        type: ""
+        type: Socket
     - name: whanos
       hostPath:
         path: /tmp/whanos
