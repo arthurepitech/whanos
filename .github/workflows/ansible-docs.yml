@@ -99,17 +99,3 @@ jobs:
           name: ansible-documentation
           path: ansible-documentation.zip
           retention-days: 30
-
-      - name: Generate timestamp
-        id: timestamp
-        run: echo "timestamp=$(date +'%Y%m%d_%H%M%S')" >> $GITHUB_OUTPUT
-
-      - name: Create Release
-        uses: softprops/action-gh-release@v1
-        with:
-          tag_name: doc-${{ steps.timestamp.outputs.timestamp }}
-          name: Documentation ${{ steps.timestamp.outputs.timestamp }}
-          files: ansible-documentation.zip
-          generate_release_notes: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
