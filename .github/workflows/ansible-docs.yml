@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - main
-    paths:
-      - 'ansible/**'
   workflow_dispatch:
 
 jobs:
@@ -32,34 +30,42 @@ jobs:
           
       - name: Generate role documentation
         run: |
+          # Fonction récursive pour parcourir les dossiers
+          generate_doc() {
+            local dir="$1"
+            local output_file="$2"
+            
+            # Documentation du dossier courant
+            if [ -f "$dir/main.yml" ]; then
+              echo "### Contenu de $dir" >> "$output_file"
+              echo '```yaml' >> "$output_file"
+              cat "$dir/main.yml" >> "$output_file"
+              echo '```' >> "$output_file"
+              echo "" >> "$output_file"
+            fi
+            
+            # Parcours récursif des sous-dossiers
+            for subdir in "$dir"/*; do
+              if [ -d "$subdir" ]; then
+                generate_doc "$subdir" "$output_file"
+              fi
+            done
+          }
+          
+          # Pour chaque rôle
           for role in ansible/roles/*; do
             if [ -d "$role" ]; then
               role_name=$(basename $role)
               echo "## Role: $role_name" > "docs/$role_name.md"
               
-              # Documentation des tâches
-              if [ -f "$role/tasks/main.yml" ]; then
-                echo "### Tasks" >> "docs/$role_name.md"
-                echo '```yaml' >> "docs/$role_name.md"
-                cat "$role/tasks/main.yml" >> "docs/$role_name.md"
-                echo '```' >> "docs/$role_name.md"
-              fi
-              
-              # Documentation des variables
-              if [ -f "$role/vars/main.yml" ]; then
-                echo "### Variables" >> "docs/$role_name.md"
-                echo '```yaml' >> "docs/$role_name.md"
-                cat "$role/vars/main.yml" >> "docs/$role_name.md"
-                echo '```' >> "docs/$role_name.md"
-              fi
-              
-              # Documentation des handlers
-              if [ -f "$role/handlers/main.yml" ]; then
-                echo "### Handlers" >> "docs/$role_name.md"
-                echo '```yaml' >> "docs/$role_name.md"
-                cat "$role/handlers/main.yml" >> "docs/$role_name.md"
-                echo '```' >> "docs/$role_name.md"
-              fi
+              # Génération de la documentation pour chaque dossier du rôle
+              for dir in "$role"/*; do
+                if [ -d "$dir" ]; then
+                  dir_name=$(basename $dir)
+                  echo "### $dir_name" >> "docs/$role_name.md"
+                  generate_doc "$dir" "docs/$role_name.md"
+                fi
+              done
             fi
           done
 
