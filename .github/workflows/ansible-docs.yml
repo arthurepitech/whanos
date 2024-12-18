@@ -1,0 +1,109 @@
+name: Generate Ansible Documentation
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'ansible/**'
+  workflow_dispatch:
+
+jobs:
+  generate-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install mkdocs mkdocs-material ansible-doc-extractor
+
+      - name: Create docs structure
+        run: |
+          mkdir -p docs
+          echo "# Documentation Ansible" > docs/index.md
+          
+      - name: Generate role documentation
+        run: |
+          for role in ansible/roles/*; do
+            if [ -d "$role" ]; then
+              role_name=$(basename $role)
+              echo "## Role: $role_name" > "docs/$role_name.md"
+              
+              # Documentation des tâches
+              if [ -f "$role/tasks/main.yml" ]; then
+                echo "### Tasks" >> "docs/$role_name.md"
+                echo '```yaml' >> "docs/$role_name.md"
+                cat "$role/tasks/main.yml" >> "docs/$role_name.md"
+                echo '```' >> "docs/$role_name.md"
+              fi
+              
+              # Documentation des variables
+              if [ -f "$role/vars/main.yml" ]; then
+                echo "### Variables" >> "docs/$role_name.md"
+                echo '```yaml' >> "docs/$role_name.md"
+                cat "$role/vars/main.yml" >> "docs/$role_name.md"
+                echo '```' >> "docs/$role_name.md"
+              fi
+              
+              # Documentation des handlers
+              if [ -f "$role/handlers/main.yml" ]; then
+                echo "### Handlers" >> "docs/$role_name.md"
+                echo '```yaml' >> "docs/$role_name.md"
+                cat "$role/handlers/main.yml" >> "docs/$role_name.md"
+                echo '```' >> "docs/$role_name.md"
+              fi
+            fi
+          done
+
+      - name: Setup mkdocs
+        run: |
+          cat > mkdocs.yml << EOF
+          site_name: Documentation Ansible
+          theme:
+            name: material
+          nav:
+            - Accueil: index.md
+            - Rôles:
+              - Docker: docker.md
+              - Helm: helm.md
+              - Jenkins: jenkins.md
+              - K3s Cluster: k3s-cluster.md
+          EOF
+
+      - name: Build documentation
+        run: mkdocs build
+
+      - name: Create documentation archive
+        run: |
+          cd site
+          zip -r ../ansible-documentation.zip .
+          cd ..
+
+      - name: Upload documentation artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ansible-documentation
+          path: ansible-documentation.zip
+          retention-days: 30
+
+      - name: Generate timestamp
+        id: timestamp
+        run: echo "timestamp=$(date +'%Y%m%d_%H%M%S')" >> $GITHUB_OUTPUT
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: doc-${{ steps.timestamp.outputs.timestamp }}
+          name: Documentation ${{ steps.timestamp.outputs.timestamp }}
+          files: ansible-documentation.zip
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
