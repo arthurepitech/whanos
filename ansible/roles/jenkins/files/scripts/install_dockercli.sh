@@ -22,10 +22,10 @@ curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
 
 # Démarrage du registry local
 docker run -d \
-  --name registry \
+  --name registry_bis \
   --restart=always \
   -p 5000:5000 \
-  registry:2
+  registry_bis:2
 
 # Attendre que le registry soit prêt
 echo "Waiting for registry to be ready..."
