@@ -1,4 +1,11 @@
 FROM node:20.9
+
+SHELL ["/bin/bash", "-c"]
+
 WORKDIR /app
-COPY . /app
-CMD ["npm", "install"]
+
+ONBUILD COPY package*.json /app/
+ONBUILD RUN npm install && npm cache clean --force
+ONBUILD COPY app /app/app
+
+CMD ["node", "."]

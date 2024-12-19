@@ -1,6 +1,5 @@
 import java.io.File
 
-// Logger to track actions
 println("Initializing Whanos Job DSL")
 def workspace = new File('/tmp/whanos')
 
@@ -9,20 +8,19 @@ if (!workspace.exists() || !workspace.isDirectory()) {
     return
 }
 
-println("Workspace directory found: " + workspace.absolutePath)
 def imagesDir = new File(workspace, "images")
-
 def languages = []
 
 if (imagesDir.exists() && imagesDir.isDirectory()) {
-    def directories = imagesDir.listFiles().findAll { it.isDirectory() }
-    languages = directories.collect { it.name }
+    languages = imagesDir.listFiles()
+        .findAll { it.isDirectory() }
+        .collect { it.name }
+        .sort()
     println("Available languages: " + languages)
 } else {
-    println("WARNING: Images directory not found or is not a directory, no languages available.")
+    println("WARNING: Images directory not found at " + imagesDir.absolutePath)
 }
 
-// Create folder structure
 folder("Whanos base images") {
     description("Whanos base images folder")
 }
@@ -31,58 +29,38 @@ folder("Projects") {
     description("Projects folder")
 }
 
-// Create jobs for each language
 languages.each { language ->
-    println("Creating job for language: " + language)
-    freeStyleJob("Whanos base images/whanos-$language") {
+    println("Creating base image job: Whanos base images/whanos-${language}")
+    freeStyleJob("Whanos base images/whanos-${language}") {
         steps {
-            shell('''
-                echo "Copying scripts to workspace"
-                cp -r /tmp/whanos/scripts/install_dockercli.sh .
-                chmod -R 777 install_dockercli.sh
-                ls -la
-                echo "Installing Docker CLI"
-                sh -c "./install_dockercli.sh"
-            ''')
-            shell("docker build /tmp/whanos/images/$language -t whanos-$language -f /tmp/whanos/images/$language/Dockerfile.base")
+            shell("/tmp/whanos/scripts/install_dockercli.sh")
+            shell("docker build -t whanos-${language} - < /tmp/whanos/images/${language}/Dockerfile.base")
         }
     }
 }
 
-// Job to build all base images
 freeStyleJob("Whanos base images/Build all base images") {
-    steps {
-        shell('''
-            echo "Copying scripts to workspace"
-            cp -r /tmp/whanos/scripts/install_dockercli.sh .
-            chmod -R 777 install_dockercli.sh
-            ls -la
-            echo "Installing Docker CLI"
-            sh -c "./install_dockercli.sh"
-        ''')
-        languages.each { language ->
-            shell("docker build /tmp/whanos/images/$language -t whanos-$language -f /tmp/whanos/images/$language/Dockerfile.base")
-        }
+    publishers {
+        downstream(languages.collect { "Whanos base images/whanos-${it}" }.join(', '), 'SUCCESS')
     }
 }
 
-// Job to link a project repository
 freeStyleJob("link-project") {
     parameters {
-        stringParam("GITHUB_NAME", null, "GitHub repository owner/repo_name (e.g.: 'owner/repo')")
-        stringParam("DISPLAY_NAME", null, "Display name for the job (MUST BE IN LOWERCASE)")
+        stringParam("REPOSITORY_URL", "", "Git repository URL (SSH or HTTPS, e.g. git@github.com:owner/repo.git)")
+        stringParam("DISPLAY_NAME", "", "Display name for the job (lowercase, alphanumeric and hyphens)")
     }
     steps {
         dsl {
             text('''
-                freeStyleJob("Projects/$DISPLAY_NAME") {
+                freeStyleJob("Projects/${DISPLAY_NAME}") {
                     wrappers {
                         preBuildCleanup()
                     }
                     scm {
                         git {
                             remote {
-                                github("$GITHUB_NAME", "ssh")
+                                url("${REPOSITORY_URL}")
                                 credentials('jenkins-ssh-key')
                             }
                         }
@@ -90,15 +68,12 @@ freeStyleJob("link-project") {
                     triggers {
                         scm('* * * * *')
                     }
-                    wrappers {
-                        preBuildCleanup()
-                    }
                     steps {
                         shell('echo "Building project $JOB_BASE_NAME"')
-                        shell('cp -r /tmp/whanos/* . && chmod -R 777 . && cd ./scripts && sh -c "./whanos.sh $JOB_BASE_NAME"')
+                        shell('/tmp/whanos/scripts/whanos.sh "$JOB_BASE_NAME" "$WORKSPACE"')
                     }
                 }
-            ''')
+            '''.stripIndent())
         }
     }
 }

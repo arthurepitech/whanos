@@ -9,13 +9,13 @@ controller:
     allowPrivilegeEscalation: true
 
   admin:
-    username: admin
+    username: "{{ jenkins_admin_user }}"
     existingSecret: "jenkins-admin-secret"
     userKey: "jenkins-admin-user"
     passwordKey: "jenkins-admin-password"
 
   servicePort: 8080
-  nodePort: 32000
+  nodePort: {{ jenkins_service_node_port }}
   serviceType: NodePort
   podName: "jenkins"
 
@@ -32,18 +32,24 @@ controller:
     - github:latest
     - credentials:latest
     - ws-cleanup:latest
+{% if jenkins_ssh_private_key | length > 0 %}
 
   additionalSecrets:
     - name: "jenkins-ssh-key-private"
       value: |
-        # REDACTED_SSH_PRIVATE_KEY
+{{ jenkins_ssh_private_key | indent(8, true) }}
+{% endif %}
 
   JCasC:
     defaultConfig: true
     configScripts:
       welcome-message: |
         jenkins:
-          systemMessage: Welcome to our CI\CD server. This Jenkins is Whanos-powered instance!.
+          systemMessage: "Welcome to our CI/CD server. This Jenkins is a Whanos-powered instance."
+          securityRealm:
+            local:
+              allowsSignup: false
+{% if jenkins_ssh_private_key | length > 0 %}
       credentials-config: |
         credentials:
           system:
@@ -53,10 +59,11 @@ controller:
                       scope: GLOBAL
                       id: "jenkins-ssh-key"
                       username: "git"
-                      description: "SSH key for git"
+                      description: "SSH key for private Git repositories"
                       privateKeySource:
                         directEntry:
                           privateKey: ${jenkins-ssh-key-private}
+{% endif %}
       security-global: |
         security:
           globalJobDslSecurityConfiguration:
@@ -72,6 +79,10 @@ controller:
       job-config: |
         jobs:
           - file: /tmp/whanos/job_dsl.groovy
+
+serviceAccount:
+  create: true
+  name: "jenkins"
 
 serviceAccountAgent:
   create: false
@@ -107,6 +118,8 @@ agent:
   envVars:
     - name: HOME
       value: "/root"
+    - name: DOCKER_REGISTRY
+      value: "{{ jenkins_docker_registry }}"
   volumes:
     - type: HostPath
       hostPath: /var/run/docker.sock
@@ -118,12 +131,13 @@ agent:
   hostNetworking: false
   yamlTemplate: |-
     spec:
+      serviceAccountName: jenkins
       securityContext:
         runAsUser: 0
         runAsGroup: 0
       containers:
-      - name: jnlp
-        securityContext:
-          runAsUser: 0
-          runAsGroup: 0
-          privileged: true
+        - name: jnlp
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+            privileged: true

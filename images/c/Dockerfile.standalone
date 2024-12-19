@@ -1,5 +1,10 @@
 FROM gcc:13.2
+
+SHELL ["/bin/bash", "-c"]
+
 WORKDIR /app
+
 COPY . /app
-RUN make
+RUN make && find /app -mindepth 1 ! -name compiled-app -delete
+
 CMD ["./compiled-app"]

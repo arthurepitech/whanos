@@ -1,49 +1,24 @@
 #!/bin/bash
-DISPLAY_NAME=$1
-echo "DISPLAY_NAME: $DISPLAY_NAME"
+set -euo pipefail
 
-echo "Current directory: $(pwd)"
-echo "Directory contents:"
-ls -la
+DISPLAY_NAME="${1:-}"
+PROJECT_DIR="${2:-$(pwd)}"
+WHANOS_DIR="${WHANOS_DIR:-/tmp/whanos}"
+SCRIPTS_DIR="${WHANOS_DIR}/scripts"
 
-# Install docker-cli
-./install_dockercli.sh
-if [ $? -ne 0 ]; then
-  echo "install_dockercli.sh failed"
-  exit 1
+if [[ -z "$DISPLAY_NAME" ]]; then
+    echo "Usage: $0 <display_name> [project_dir]" >&2
+    exit 1
 fi
 
-# Remonter d'un niveau pour être dans le répertoire du projet
-cd ..
-echo "Changed to project directory: $(pwd)"
-echo "Project directory contents:"
-ls -la
+echo "Running Whanos pipeline for '${DISPLAY_NAME}' in '${PROJECT_DIR}'"
 
-# Execute detect_language.sh script
-echo "Running detect_language.sh..."
-./scripts/detect_language.sh
-if [ $? -ne 0 ]; then
-  echo "detect_language.sh failed"
-  exit 1
-fi
+"${SCRIPTS_DIR}/install_dockercli.sh"
 
-# Get the output of detect_language.sh
-language=$(./scripts/detect_language.sh)
-echo "Detected language: $language"
+language="$("${SCRIPTS_DIR}/detect_language.sh" "$PROJECT_DIR")"
+echo "Detected language: ${language}"
 
-# Execute build_image.sh script with the output of detect_language.sh as argument
-./scripts/build_image.sh "$language" "$DISPLAY_NAME"
-if [ $? -ne 0 ]; then
-  echo "build_image.sh failed"
-  exit 1
-fi
+WHANOS_DIR="$WHANOS_DIR" "${SCRIPTS_DIR}/build_image.sh" "$language" "$DISPLAY_NAME" "$PROJECT_DIR"
+"${SCRIPTS_DIR}/deploy_image.sh" "$language" "$DISPLAY_NAME" "$PROJECT_DIR"
 
-# Execute deploy_image.sh script
-./scripts/deploy_image.sh "$language" "$DISPLAY_NAME"
-if [ $? -ne 0 ]; then
-  echo "deploy_image.sh failed"
-  exit 1
-fi
-
-# Return 0 if all scripts executed successfully
-exit 0
+echo "Whanos pipeline finished successfully for '${DISPLAY_NAME}'"

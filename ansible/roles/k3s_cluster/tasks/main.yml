@@ -1,0 +1,21 @@
+---
+- name: Generate K3s cluster token
+  ansible.builtin.set_fact:
+    k3s_cluster_token: "{{ lookup('ansible.builtin.password', '/dev/null chars=ascii_letters,digits length=32') }}"
+  run_once: true
+  delegate_to: localhost
+
+- name: Install K3s prerequisites
+  ansible.builtin.apt:
+    name:
+      - curl
+      - ca-certificates
+      - software-properties-common
+    state: present
+    update_cache: true
+
+- name: Install K3s according to node role
+  ansible.builtin.include_tasks: "{{ k3s_cluster_role }}.yml"
+
+- name: Sync Whanos assets onto cluster node
+  ansible.builtin.include_tasks: whanos_assets.yml

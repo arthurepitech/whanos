@@ -1,3 +1,4 @@
+---
 name: Generate Ansible Documentation
 
 on:
@@ -5,6 +6,9 @@ on:
     branches:
       - main
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   generate-docs:
@@ -16,54 +20,51 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.x'
+          python-version: "3.12"
 
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y zip
+          sudo apt-get install -y --no-install-recommends zip
           python -m pip install --upgrade pip
-          pip install mkdocs mkdocs-material ansible-doc-extractor
+          pip install mkdocs mkdocs-material
 
       - name: Create docs structure
         run: |
           mkdir -p docs
-          echo "# Documentation Ansible" > docs/index.md
-          
+          echo "# Ansible Documentation" > docs/index.md
+
       - name: Generate role documentation
         run: |
-          # Fonction récursive pour parcourir les dossiers
           generate_doc() {
             local dir="$1"
             local output_file="$2"
-            
-            # Documentation du dossier courant
+
             if [ -f "$dir/main.yml" ]; then
-              echo "### Contenu de $dir" >> "$output_file"
-              echo '```yaml' >> "$output_file"
-              cat "$dir/main.yml" >> "$output_file"
-              echo '```' >> "$output_file"
-              echo "" >> "$output_file"
+              {
+                echo "### Contents of $dir"
+                echo '```yaml'
+                cat "$dir/main.yml"
+                echo '```'
+                echo ""
+              } >> "$output_file"
             fi
-            
-            # Parcours récursif des sous-dossiers
+
             for subdir in "$dir"/*; do
               if [ -d "$subdir" ]; then
                 generate_doc "$subdir" "$output_file"
               fi
             done
           }
-          
-          # Pour chaque rôle
+
           for role in ansible/roles/*; do
             if [ -d "$role" ]; then
-              role_name=$(basename $role)
+              role_name="$(basename "$role")"
               echo "## Role: $role_name" > "docs/$role_name.md"
-              
-              # Génération de la documentation pour chaque dossier du rôle
+
               for dir in "$role"/*; do
                 if [ -d "$dir" ]; then
-                  dir_name=$(basename $dir)
+                  dir_name="$(basename "$dir")"
                   echo "### $dir_name" >> "docs/$role_name.md"
                   generate_doc "$dir" "docs/$role_name.md"
                 fi
@@ -73,17 +74,17 @@ jobs:
 
       - name: Setup mkdocs
         run: |
-          cat > mkdocs.yml << EOF
-          site_name: Documentation Ansible
+          cat > mkdocs.yml << 'EOF'
+          site_name: Ansible Documentation
           theme:
             name: material
           nav:
-            - Accueil: index.md
-            - Rôles:
+            - Home: index.md
+            - Roles:
               - Docker: docker.md
               - Helm: helm.md
               - Jenkins: jenkins.md
-              - K3s Cluster: k3s-cluster.md
+              - K3s Cluster: k3s_cluster.md
           EOF
 
       - name: Build documentation
@@ -93,7 +94,6 @@ jobs:
         run: |
           cd site
           zip -r ../ansible-documentation.zip .
-          cd ..
 
       - name: Upload documentation artifact
         uses: actions/upload-artifact@v4

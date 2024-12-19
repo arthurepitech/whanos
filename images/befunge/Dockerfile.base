@@ -1,4 +1,23 @@
-FROM esolang/befunge93
+FROM node:20.9-slim
+
+SHELL ["/bin/bash", "-c"]
+
+RUN npm install --prefix /opt/befunge befunge93@1.0.5 \
+    && npm cache clean --force \
+    && printf '%s\n' \
+      '#!/usr/bin/env node' \
+      'const fs = require("fs");' \
+      'const Befunge = require("/opt/befunge/node_modules/befunge93");' \
+      'const file = process.argv[2];' \
+      'if (!file) { console.error("Usage: befunge93 <file>"); process.exit(1); }' \
+      'const b = new Befunge();' \
+      'b.onOutput = (out) => process.stdout.write(String(out));' \
+      'b.run(fs.readFileSync(file, "utf8")).catch((e) => { console.error(e); process.exit(1); });' \
+      > /usr/local/bin/befunge93 \
+    && chmod +x /usr/local/bin/befunge93
+
 WORKDIR /app
-COPY . /app
-CMD ["cat", "main.bf"]
+
+ONBUILD COPY app/main.bf /app/main.bf
+
+CMD ["befunge93", "/app/main.bf"]

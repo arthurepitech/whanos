@@ -1,4 +1,19 @@
-FROM openjdk:21
+FROM maven:3.9.5-eclipse-temurin-21 AS builder
+
+SHELL ["/bin/bash", "-c"]
+
+WORKDIR /build
+
+COPY . /build
+RUN mvn -B -f app/pom.xml package \
+    && if [ -f app/target/app.jar ]; then mv app/target/app.jar /build/app.jar; else mv target/app.jar /build/app.jar; fi
+
+FROM eclipse-temurin:21-jre
+
+SHELL ["/bin/bash", "-c"]
+
 WORKDIR /app
-COPY target/app.jar /app/app.jar
+
+COPY --from=builder /build/app.jar /app/app.jar
+
 CMD ["java", "-jar", "app.jar"]

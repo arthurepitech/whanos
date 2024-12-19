@@ -1,47 +1,45 @@
 #!/bin/bash
-LANGUAGE=$1
-NAME=$2
+set -euo pipefail
 
-echo "Debug: LANGUAGE=$LANGUAGE"
-echo "Debug: NAME=$NAME"
-echo "Debug: DOCKER_REGISTRY=$DOCKER_REGISTRY"
+LANGUAGE="${1:-}"
+RAW_NAME="${2:-}"
+PROJECT_DIR="${3:-.}"
+WHANOS_DIR="${WHANOS_DIR:-/tmp/whanos}"
+DOCKER_REGISTRY="${DOCKER_REGISTRY:-localhost:5000}"
 
-# Vérification des variables
-if [ -z "$LANGUAGE" ]; then
-    echo "Error: LANGUAGE is required"
+if [[ -z "$LANGUAGE" ]]; then
+    echo "Error: LANGUAGE argument is required" >&2
     exit 1
 fi
 
-if [ -z "$NAME" ]; then
-    echo "Error: NAME is required"
+if [[ -z "$RAW_NAME" ]]; then
+    echo "Error: NAME argument is required" >&2
     exit 1
 fi
 
-# Nettoyage du nom (enlever le suffixe 'c' si présent)
-NAME=$(echo "$NAME" | sed 's/c$//')
-
-if [ -z "$DOCKER_REGISTRY" ]; then
-    echo "Warning: DOCKER_REGISTRY not set, using default"
-    DOCKER_REGISTRY="localhost:5000"
+NAME="$(printf '%s' "$RAW_NAME" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9-]+/-/g; s/^-+//; s/-+$//')"
+if [[ -z "$NAME" ]]; then
+    echo "Error: Invalid project name '$RAW_NAME'" >&2
+    exit 1
 fi
 
-image_name="$DOCKER_REGISTRY/whanos/whanos-$NAME-$LANGUAGE"
-echo "Debug: image_name=$image_name"
+IMAGE_NAME="${DOCKER_REGISTRY}/whanos/whanos-${NAME}-${LANGUAGE}"
+STANDALONE_DOCKERFILE="${WHANOS_DIR}/images/${LANGUAGE}/Dockerfile.standalone"
 
-# Vérifier si le répertoire des images existe
-echo "Debug: Checking directory structure:"
-ls -R ./images
+echo "Building image '${IMAGE_NAME}' for language '${LANGUAGE}' from '${PROJECT_DIR}'"
 
-if [[ -f Dockerfile ]]; then
-    echo "Using custom Dockerfile"
-    docker build . -t "$image_name"
+if [[ -f "${PROJECT_DIR}/Dockerfile" ]]; then
+    echo "Using custom Dockerfile from repository"
+    docker build -t "$IMAGE_NAME" "$PROJECT_DIR"
 else
-    echo "Using standard Dockerfile from images/images/$LANGUAGE"
-    docker build . \
-        -f "./images/images/${LANGUAGE}/Dockerfile.standalone" \
-        -t "$image_name"
+    if [[ ! -f "$STANDALONE_DOCKERFILE" ]]; then
+        echo "Error: Standalone Dockerfile not found at '${STANDALONE_DOCKERFILE}'" >&2
+        exit 1
+    fi
+    echo "Using standalone Dockerfile: ${STANDALONE_DOCKERFILE}"
+    docker build -f "$STANDALONE_DOCKERFILE" -t "$IMAGE_NAME" "$PROJECT_DIR"
 fi
 
-if ! docker push "$image_name"; then
-    exit 1
+if [[ "${WHANOS_SKIP_PUSH:-0}" != "1" ]]; then
+    docker push "$IMAGE_NAME"
 fi

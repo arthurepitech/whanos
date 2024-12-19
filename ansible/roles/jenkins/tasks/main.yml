@@ -1,22 +1,21 @@
-- name: Encoder le mot de passe Jenkins en base64
-  set_fact:
-    jenkins_password_b64: "{{ jenkins_admin_password | b64encode }}"
+---
+- name: Validate Jenkins administrator password is set
+  ansible.builtin.assert:
+    that:
+      - jenkins_admin_password | length > 0
+    fail_msg: >-
+      JENKINS_ADMIN_PASSWORD (or jenkins_admin_password variable) must be set
+      before deploying Jenkins. See .env.example.
+  no_log: true
 
-- name: Supprimer l'ancien namespace Whanos
-  kubernetes.core.k8s:
-    state: absent
-    kind: Namespace
-    name: "whanos"
-    kubeconfig: "/home/{{ ansible_user }}/.kube/config"
-
-- name: Créer le namespace Whanos si nécessaire
+- name: Ensure Whanos namespace exists
   kubernetes.core.k8s:
     state: present
     kind: Namespace
-    name: "whanos"
-    kubeconfig: "/home/{{ ansible_user }}/.kube/config"
+    name: "{{ jenkins_namespace }}"
+    kubeconfig: "{{ kubeconfig_path }}"
 
-- name: Créer le secret Jenkins
+- name: Create or update Jenkins admin secret
   kubernetes.core.k8s:
     state: present
     definition:
@@ -24,37 +23,46 @@
       kind: Secret
       metadata:
         name: jenkins-admin-secret
-        namespace: whanos
+        namespace: "{{ jenkins_namespace }}"
       type: Opaque
       data:
-        jenkins-admin-user: "{{ 'admin' | b64encode }}"
+        jenkins-admin-user: "{{ jenkins_admin_user | b64encode }}"
         jenkins-admin-password: "{{ jenkins_admin_password | b64encode }}"
-    kubeconfig: "/home/{{ ansible_user }}/.kube/config"
+    kubeconfig: "{{ kubeconfig_path }}"
+  no_log: true
 
-- name: Copier le fichier de valeurs Helm pour Jenkins
-  ansible.builtin.copy:
-    src: "{{ playbook_dir }}/roles/jenkins/files/values.yml"
+- name: Render Jenkins Helm values file
+  ansible.builtin.template:
+    src: values.yml.j2
     dest: /tmp/values.yml
+    mode: "0600"
+  no_log: true
 
-- name: Appliquer le rôle Kubernetes pour Jenkins
+- name: Apply Kubernetes RBAC role and binding for Jenkins
   kubernetes.core.k8s:
     state: present
-    definition: "{{ lookup('file', playbook_dir + '/roles/jenkins/files/role.yml') }}"
-    kubeconfig: "/home/{{ ansible_user }}/.kube/config"
+    definition: "{{ lookup('ansible.builtin.file', role_path + '/files/role.yml') | from_yaml_all | list }}"
+    kubeconfig: "{{ kubeconfig_path }}"
 
 - name: Add Jenkins Helm repository
   kubernetes.core.helm_repository:
     name: jenkins
     repo_url: https://charts.jenkins.io
-    kubeconfig: "/home/{{ ansible_user }}/.kube/config"
+    kubeconfig: "{{ kubeconfig_path }}"
 
-- name: Installer Jenkins via Helm
+- name: Deploy or upgrade Jenkins via Helm
   kubernetes.core.helm:
     name: jenkins
-    chart_ref: jenkins/jenkins
-    release_namespace: "whanos"
+    chart_ref: "{{ jenkins_chart_ref }}"
+    release_namespace: "{{ jenkins_namespace }}"
     create_namespace: true
     values_files:
-      - "/tmp/values.yml"
-    kubeconfig: "/home/{{ ansible_user }}/.kube/config"
+      - /tmp/values.yml
+    kubeconfig: "{{ kubeconfig_path }}"
     wait: true
+  notify: Restart Jenkins pod
+
+- name: Remove temporary rendered Helm values file
+  ansible.builtin.file:
+    path: /tmp/values.yml
+    state: absent

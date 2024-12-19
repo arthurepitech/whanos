@@ -1,0 +1,10 @@
+---
+jenkins_namespace: whanos
+jenkins_admin_user: admin
+jenkins_admin_password: "{{ lookup('ansible.builtin.env', 'JENKINS_ADMIN_PASSWORD') | default('', true) }}"
+jenkins_ssh_private_key_file: "{{ lookup('ansible.builtin.env', 'JENKINS_SSH_PRIVATE_KEY_FILE') | default('', true) }}"
+jenkins_ssh_private_key: >-
+  {{ lookup('ansible.builtin.file', jenkins_ssh_private_key_file)
+     if (jenkins_ssh_private_key_file | length > 0) else '' }}
+jenkins_service_node_port: 32000
+jenkins_docker_registry: "{{ lookup('ansible.builtin.env', 'DOCKER_REGISTRY') | default('localhost:5000', true) }}"

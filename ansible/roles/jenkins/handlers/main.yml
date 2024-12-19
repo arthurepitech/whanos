@@ -1,16 +1,25 @@
-- name: Supprimer le pod Jenkins pour qu'il redémarre
+---
+- name: Restart Jenkins pod
   kubernetes.core.k8s:
-    namespace: "whanos"
-    name: "jenkins"
-    kind: "pod"
-    state: "absent"
-  register: delete_pod
+    namespace: "{{ jenkins_namespace }}"
+    name: jenkins
+    kind: Pod
+    state: absent
+    kubeconfig: "{{ kubeconfig_path }}"
+  listen: Restart Jenkins pod
 
-- name: Attendre que le nouveau pod Jenkins soit prêt
+- name: Wait for Jenkins pod to be ready
   kubernetes.core.k8s_info:
-    namespace: "whanos"
-    kind: "pod"
-    name: "jenkins"
-  until: delete_pod is not none
-  retries: 10
+    namespace: "{{ jenkins_namespace }}"
+    kind: Pod
+    name: jenkins
+    kubeconfig: "{{ kubeconfig_path }}"
+  register: jenkins_pod_info
+  until: >-
+    jenkins_pod_info.resources | length > 0 and
+    (jenkins_pod_info.resources[0].status.conditions | default([]) |
+      selectattr('type', 'equalto', 'Ready') |
+      selectattr('status', 'equalto', 'True') | list | length) > 0
+  retries: 20
   delay: 10
+  listen: Restart Jenkins pod
