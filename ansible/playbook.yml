@@ -1,0 +1,25 @@
+---
+- name: Provision K3s master node with Docker and Kubernetes
+  hosts: master_group
+  become: true
+  roles:
+    - role: docker
+    - role: k3s_cluster
+      vars:
+        k3s_cluster_role: master
+
+- name: Provision K3s worker nodes with Docker and Kubernetes
+  hosts: workers
+  become: true
+  roles:
+    - role: docker
+    - role: k3s_cluster
+      vars:
+        k3s_cluster_role: worker
+
+- name: Deploy Helm, Kubernetes Dashboard, and Jenkins on master
+  hosts: master_group
+  become: true
+  roles:
+    - role: helm
+    - role: jenkins

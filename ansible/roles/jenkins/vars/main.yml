@@ -1,16 +1,3 @@
 ---
-jenkins_admin_username: admin
-jenkins_admin_password: admin
-jenkins_url: "http://localhost:8080"
-jenkins_home: /var/lib/jenkins
-
-# Credentials Git par défaut (à surcharger)
-git_username: git
-git_password: password
-
-# Credentials Registry par défaut (à surcharger)
-registry_username: registry
-registry_password: password
-
-jenkins_cli_jar: /var/cache/jenkins/war/WEB-INF/jenkins-cli.jar
-whanos_images_path: /opt/whanos/images
+jenkins_home: /var/jenkins_home
+jenkins_chart_ref: jenkins/jenkins

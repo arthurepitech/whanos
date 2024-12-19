@@ -1,0 +1,33 @@
+# OS & editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Secrets & local environment
+.env
+.env.*
+!.env.example
+*.key
+*_key
+*.pem
+vault.yml
+vault-pass.txt
+
+# Ansible & Vagrant
+*.retry
+ansible/.vagrant/
+.vagrant/
+
+# Documentation build artifacts
+site/
+mkdocs.yml
+ansible-documentation.zip
+docs/index.md
+docs/docker.md
+docs/helm.md
+docs/jenkins.md
+docs/k3s_cluster.md

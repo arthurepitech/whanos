@@ -1,4 +1,13 @@
 FROM maven:3.9.5-eclipse-temurin-21
+
+SHELL ["/bin/bash", "-c"]
+
 WORKDIR /app
-COPY . /app
-CMD ["mvn", "package"]
+
+ONBUILD COPY . /app
+ONBUILD RUN mvn -B -f app/pom.xml package \
+    && if [ -f app/target/app.jar ]; then mv app/target/app.jar /app/app.jar; else mv target/app.jar /app/app.jar; fi \
+    && find /app -mindepth 1 ! -name app.jar -delete \
+    && rm -rf /root/.m2
+
+CMD ["java", "-jar", "app.jar"]

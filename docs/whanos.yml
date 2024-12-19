@@ -1,0 +1,12 @@
+---
+deployment:
+  replicas: 2
+  resources:
+    limits:
+      memory: "512Mi"
+      cpu: "500m"
+    requests:
+      memory: "128Mi"
+      cpu: "100m"
+  ports:
+    - 8080

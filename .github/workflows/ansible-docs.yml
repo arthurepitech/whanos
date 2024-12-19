@@ -1,0 +1,103 @@
+---
+name: Generate Ansible Documentation
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends zip
+          python -m pip install --upgrade pip
+          pip install mkdocs mkdocs-material
+
+      - name: Create docs structure
+        run: |
+          mkdir -p docs
+          echo "# Ansible Documentation" > docs/index.md
+
+      - name: Generate role documentation
+        run: |
+          generate_doc() {
+            local dir="$1"
+            local output_file="$2"
+
+            if [ -f "$dir/main.yml" ]; then
+              {
+                echo "### Contents of $dir"
+                echo '```yaml'
+                cat "$dir/main.yml"
+                echo '```'
+                echo ""
+              } >> "$output_file"
+            fi
+
+            for subdir in "$dir"/*; do
+              if [ -d "$subdir" ]; then
+                generate_doc "$subdir" "$output_file"
+              fi
+            done
+          }
+
+          for role in ansible/roles/*; do
+            if [ -d "$role" ]; then
+              role_name="$(basename "$role")"
+              echo "## Role: $role_name" > "docs/$role_name.md"
+
+              for dir in "$role"/*; do
+                if [ -d "$dir" ]; then
+                  dir_name="$(basename "$dir")"
+                  echo "### $dir_name" >> "docs/$role_name.md"
+                  generate_doc "$dir" "docs/$role_name.md"
+                fi
+              done
+            fi
+          done
+
+      - name: Setup mkdocs
+        run: |
+          cat > mkdocs.yml << 'EOF'
+          site_name: Ansible Documentation
+          theme:
+            name: material
+          nav:
+            - Home: index.md
+            - Roles:
+              - Docker: docker.md
+              - Helm: helm.md
+              - Jenkins: jenkins.md
+              - K3s Cluster: k3s_cluster.md
+          EOF
+
+      - name: Build documentation
+        run: mkdocs build
+
+      - name: Create documentation archive
+        run: |
+          cd site
+          zip -r ../ansible-documentation.zip .
+
+      - name: Upload documentation artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ansible-documentation
+          path: ansible-documentation.zip
+          retention-days: 30

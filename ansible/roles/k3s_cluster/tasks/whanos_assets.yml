@@ -1,0 +1,37 @@
+---
+- name: Create Whanos assets directory structure
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+  loop:
+    - "{{ k3s_cluster_whanos_dir }}"
+    - "{{ k3s_cluster_whanos_dir }}/scripts"
+    - "{{ k3s_cluster_whanos_dir }}/images"
+
+- name: Copy Jenkins Job DSL script
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/roles/jenkins/files/job_dsl.groovy"
+    dest: "{{ k3s_cluster_whanos_dir }}/job_dsl.groovy"
+    mode: "0644"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+
+- name: Copy Whanos pipeline scripts
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/roles/jenkins/files/scripts/"
+    dest: "{{ k3s_cluster_whanos_dir }}/scripts/"
+    mode: "0755"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+
+- name: Copy Whanos language Dockerfiles
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../images/"
+    dest: "{{ k3s_cluster_whanos_dir }}/images/"
+    mode: "0644"
+    directory_mode: "0755"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"

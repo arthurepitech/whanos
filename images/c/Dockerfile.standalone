@@ -1,10 +1,10 @@
-FROM gcc:13.2 as builder
+FROM gcc:13.2
 
-WORKDIR /build
-COPY app/ .
-RUN make
+SHELL ["/bin/bash", "-c"]
 
-FROM debian:bullseye-slim
 WORKDIR /app
-COPY --from=builder /build/compiled-app .
+
+COPY . /app
+RUN make && find /app -mindepth 1 ! -name compiled-app -delete
+
 CMD ["./compiled-app"]

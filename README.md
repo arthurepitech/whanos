@@ -1,148 +1,96 @@
-# 🐋 Projet Whanos
+# Whanos
 
-## 📋 Description
-Whanos est une infrastructure DevOps complète permettant le déploiement automatisé d'applications dans différents langages de programmation via Docker, Kubernetes, Ansible et Jenkins. Son objectif principal est de simplifier le cycle de vie des applications grâce à une intégration étroite de ces technologies.
+An automated containerization and deployment platform built with Docker, Jenkins, Ansible, Helm
+and Kubernetes (K3s). Push a compatible repository and Whanos detects its language, builds an
+image, pushes it to a registry, and deploys it to a cluster.
 
-Whanos analyse automatiquement les dépôts compatibles, construit des conteneurs adaptés, et déploie les applications directement sur un cluster Kubernetes.
+The goal of the project was to combine infrastructure provisioning, CI/CD as code and container
+orchestration into a single reproducible pipeline: one command brings up the cluster and Jenkins,
+and linking any compatible repository handles builds and deployments automatically.
 
-## ⚙️ Prérequis
+## Features
 
-### Matériel recommandé
-- CPU : 4 cœurs minimum
-- RAM : 4GB minimum
-- Stockage : 50GB minimum
+- **Automated infrastructure provisioning** with Ansible (`ansible/`):
+  - `docker`: installs Docker Engine on all cluster nodes.
+  - `k3s_cluster`: sets up a multi-node K3s cluster (master and workers), configures `kubectl`
+    and syncs the Whanos scripts and Dockerfiles to `/tmp/whanos` on every node.
+  - `helm`: installs Helm 3 and deploys the Kubernetes Dashboard.
+  - `jenkins`: deploys Jenkins on K3s via Helm with Configuration as Code (JCasC), Job DSL and
+    Kubernetes RBAC (`ClusterRole` and `ClusterRoleBinding`).
+- **Base and standalone Docker images** (`images/`) for five languages, all built from official
+  Docker Hub images with `/bin/bash` as the build shell:
+  - **C**: `gcc:13.2`, detected by `Makefile`, compiles `compiled-app` and strips source files.
+  - **Java**: `maven:3.9.5-eclipse-temurin-21` / `eclipse-temurin:21-jre`, detected by
+    `app/pom.xml`, builds `app.jar` and keeps only the JAR in the final image.
+  - **JavaScript**: `node:20.9`, detected by `package.json`, installs dependencies and runs
+    `node .`.
+  - **Python**: `python:3.12`, detected by `requirements.txt`, installs dependencies and runs
+    `python -m app`.
+  - **Befunge-93**: `node:20.9-slim` with a `befunge93` interpreter, detected when `app/main.bf`
+    is the only file in `app/`.
+- **Jenkins pipelines as code** (`ansible/roles/jenkins/files/job_dsl.groovy`):
+  - `Whanos base images`: one job per language (`whanos-<lang>`) built directly from
+    `Dockerfile.base`, plus `Build all base images` to trigger them all.
+  - `link-project`: creates a job in the `Projects` folder for any Git repository (public or
+    private via SSH key). Each job polls every minute, detects the language, builds and pushes
+    the image, and deploys it to Kubernetes when `whanos.yml` is present.
+- Secrets (Jenkins admin password and SSH private key) are supplied through environment variables,
+  never stored in the repository.
 
-### Logiciels requis
-- Proxmox VE 8.0+
-- Ubuntu 24.04 LTS
-- Docker 24.0+
-- Kubernetes 1.28+
-- Jenkins 2.426+
-- Ansible 2.15+
-- Git 2.34+
-- SSH
+## Deployment
 
-## 🏗️ Architecture
+Requirements: target Linux hosts (Ubuntu or Debian, at least one master and one worker) reachable
+over SSH (or Vagrant via `ansible/Vagrantfile`), and Ansible with the `kubernetes.core`
+collection installed locally.
 
-### Infrastructure
-L'infrastructure Whanos est composée de plusieurs composants clés :
+```bash
+ansible-galaxy collection install -r ansible/requirements.yml
+cp .env.example .env    # set JENKINS_ADMIN_PASSWORD and optionally JENKINS_SSH_PRIVATE_KEY_FILE
+```
 
-#### Cluster Kubernetes
-- **Nœud maître (master)**
-    - 2 cœurs CPU
-    - 2 Go RAM
-    - 10 Go stockage
-- **Nœuds workers (x2)**
-    - 1 cœur CPU chacun
-    - 1 Go RAM chacun
-    - 10 Go stockage chacun
+Update `ansible/hosts.yml` with your node IP addresses, SSH users and key paths, then run:
 
-### Conteneurisation
-- Utilisation de Docker pour la création d'images
-- Support de 5 langages de programmation :
-    - Java (Maven)
-    - Python
-    - JavaScript (Node.js)
-    - C (Make)
-    - Befunge93
-- Pour chaque langage, deux types de Dockerfiles sont disponibles :
-    - `Dockerfile.base` : Image de base pour la compilation
-    - `Dockerfile.standalone` : Image de production
+```bash
+./whanos.sh
+```
 
-### Pipeline CI/CD
-Jenkins assure l'automatisation avec :
-- Détection automatique du langage
-- Construction des images Docker
-- Déploiement sur Kubernetes
+Once deployed, Jenkins is exposed as a NodePort service on port `32000`.
 
-## 🔄 Workflow
+## Application configuration
 
-### 1. Détection du langage
-- Le script `detect_language.sh` analyse le projet
-- Identifie le langage de programmation utilisé
+To deploy a linked repository to Kubernetes, add a `whanos.yml` file at its root (see
+`docs/whanos.yml`):
 
-### 2. Construction des images
-- `build_base_images.sh` crée l'image Docker appropriée
-- Utilise le Dockerfile correspondant au langage
+```yaml
+deployment:
+  replicas: 2
+  resources:
+    limits:
+      memory: "512Mi"
+      cpu: "500m"
+    requests:
+      memory: "128Mi"
+      cpu: "100m"
+  ports:
+    - 8080
+```
 
-### 3. Déploiement
-- `deploy_image.sh` gère le déploiement sur Kubernetes
-- Configuration via `whanos.yml`
+- If `whanos.yml` is absent (or has no `deployment` section), Whanos builds and pushes the image
+  without deploying it.
+- If `ports` is defined, a `LoadBalancer` Service is created to expose each port.
 
-## 🛠️ Configuration
+## Tests
 
-### Configuration de Proxmox
-1. Installer Proxmox VE 8.0+ sur le serveur physique
-2. Créer trois conteneurs LXC :
-    - Master : 2 CPU, 2GB RAM, 10GB stockage
-    - Worker1 : 1 CPU, 1GB RAM, 10GB stockage
-    - Worker2 : 1 CPU, 1GB RAM, 10GB stockage
+The test suite verifies language detection, Helm manifest generation and Kubernetes schema
+validation (`kubeconform`), and builds and runs both standalone and `FROM whanos-<lang>` images
+for all five languages in Docker:
 
-### Configuration SSH
-Le script `setup_ssh.sh` configure automatiquement l'accès SSH :
-- Génère une paire de clés RSA si nécessaire
-- Configure l'accès SSH pour tous les nœuds
-- Copie les clés publiques vers les conteneurs
+```bash
+./tests/run_tests.sh
+```
 
-### Configuration de Jenkins
-1. Installation via Ansible
-2. Configuration initiale :
-    - Accès à l'interface web sur le port 8080
-    - Installation des plugins recommandés
-    - Création du pipeline CI/CD
+Pass `--skip-docker` to run only the script and Kubernetes manifest checks without Docker.
 
-## 📦 Images Docker
+## About
 
-### Structure des images
-Chaque langage dispose de deux types d'images :
-- **Base** : Pour la compilation et les dépendances
-- **Standalone** : Pour l'exécution en production
-
-### Langages supportés
-1. **Java (Maven)**
-    - Base : maven:3.9.5
-    - Standalone : openjdk:21
-
-2. **Python**
-    - Base : python:3.12
-    - Standalone : python:3.12 avec dépendances
-
-3. **JavaScript (Node.js)**
-    - Base : node:20.9
-    - Standalone : node:20.9 avec npm install
-
-4. **C (Make)**
-    - Base : gcc:13.2
-    - Standalone : gcc:13.2 avec compilation
-
-5. **Befunge93**
-    - Base : esolang/befunge93
-    - Standalone : esolang/befunge93 avec interpréteur
-
-## 🚀 Déploiement
-
-### Configuration Kubernetes
-Le fichier `whanos.yml` permet de configurer :
-- Nombre de réplicas
-- Limites de ressources
-- Ports exposés
-
-### Pipeline de déploiement
-1. Détection automatique du langage
-2. Construction de l'image appropriée
-3. Push vers le registry Docker
-4. Déploiement sur le cluster Kubernetes
-
-## 🔍 Monitoring
-
-### Métriques disponibles
-- État des conteneurs
-- Utilisation des ressources
-- Logs d'application
-- Santé du cluster
-
-### Points de surveillance
-- Disponibilité des services
-- Performance des applications
-- État des nœuds Kubernetes
-- Utilisation des ressources
+Epitech project (DevOps module, 2024). I wrote all of its commits.

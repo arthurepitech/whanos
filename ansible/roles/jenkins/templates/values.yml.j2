@@ -1,0 +1,143 @@
+controller:
+  usePodSecurityContext: true
+  runAsUser: 0
+  runAsGroup: 0
+  containerSecurityContext:
+    runAsUser: 0
+    runAsGroup: 0
+    readOnlyRootFilesystem: false
+    allowPrivilegeEscalation: true
+
+  admin:
+    username: "{{ jenkins_admin_user }}"
+    existingSecret: "jenkins-admin-secret"
+    userKey: "jenkins-admin-user"
+    passwordKey: "jenkins-admin-password"
+
+  servicePort: 8080
+  nodePort: {{ jenkins_service_node_port }}
+  serviceType: NodePort
+  podName: "jenkins"
+
+  installPlugins:
+    - kubernetes:latest
+    - workflow-aggregator:latest
+    - git:latest
+    - configuration-as-code:latest
+
+  additionalPlugins:
+    - role-strategy:latest
+    - job-dsl:latest
+    - parameterized-trigger:latest
+    - github:latest
+    - credentials:latest
+    - ws-cleanup:latest
+{% if jenkins_ssh_private_key | length > 0 %}
+
+  additionalSecrets:
+    - name: "jenkins-ssh-key-private"
+      value: |
+{{ jenkins_ssh_private_key | indent(8, true) }}
+{% endif %}
+
+  JCasC:
+    defaultConfig: true
+    configScripts:
+      welcome-message: |
+        jenkins:
+          systemMessage: "Welcome to our CI/CD server. This Jenkins is a Whanos-powered instance."
+          securityRealm:
+            local:
+              allowsSignup: false
+{% if jenkins_ssh_private_key | length > 0 %}
+      credentials-config: |
+        credentials:
+          system:
+            domainCredentials:
+              - credentials:
+                  - basicSSHUserPrivateKey:
+                      scope: GLOBAL
+                      id: "jenkins-ssh-key"
+                      username: "git"
+                      description: "SSH key for private Git repositories"
+                      privateKeySource:
+                        directEntry:
+                          privateKey: ${jenkins-ssh-key-private}
+{% endif %}
+      security-global: |
+        security:
+          globalJobDslSecurityConfiguration:
+            useScriptSecurity: false
+          gitHostKeyVerificationConfiguration:
+            sshHostKeyVerificationStrategy:
+              manuallyProvidedKeyVerificationStrategy:
+                approvedHostKeys: |-
+                  bitbucket.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIazEu89wgQZ4bqs3d63QSMzYVa0MuJ2e2gKTKqu+UUO
+                  git.assembla.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN+whKLd9tzS4IIbZD7rCgly2LNxlvxef4JvwSaL/YZ7
+                  github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+                  gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf
+      job-config: |
+        jobs:
+          - file: /tmp/whanos/job_dsl.groovy
+
+serviceAccount:
+  create: true
+  name: "jenkins"
+
+serviceAccountAgent:
+  create: false
+  name: "jenkins"
+
+persistence:
+  enabled: true
+  volumes:
+    - name: docker
+      hostPath:
+        path: /var/run/docker.sock
+        type: Socket
+    - name: whanos
+      hostPath:
+        path: /tmp/whanos
+        type: Directory
+  mounts:
+    - name: whanos
+      mountPath: /tmp/whanos
+    - name: docker
+      mountPath: /var/run/docker.sock
+
+agent:
+  runAsUser: 0
+  runAsGroup: 0
+  privileged: true
+  securityContext:
+    runAsUser: 0
+    runAsGroup: 0
+    allowPrivilegeEscalation: true
+    readOnlyRootFilesystem: false
+  workingDir: "/root/agent"
+  envVars:
+    - name: HOME
+      value: "/root"
+    - name: DOCKER_REGISTRY
+      value: "{{ jenkins_docker_registry }}"
+  volumes:
+    - type: HostPath
+      hostPath: /var/run/docker.sock
+      mountPath: /var/run/docker.sock
+    - type: HostPath
+      hostPath: /tmp/whanos
+      mountPath: /tmp/whanos
+  additionalContainers: []
+  hostNetworking: false
+  yamlTemplate: |-
+    spec:
+      serviceAccountName: jenkins
+      securityContext:
+        runAsUser: 0
+        runAsGroup: 0
+      containers:
+        - name: jnlp
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+            privileged: true

@@ -1,150 +1,68 @@
 ---
-- name: Installation des dépendances Jenkins
-  apt:
-    name: 
-      - curl
-      - gnupg
-      - python3-pip
-      - gettext-base
-    state: present
-    update_cache: yes
+- name: Validate Jenkins administrator password is set
+  ansible.builtin.assert:
+    that:
+      - jenkins_admin_password | length > 0
+    fail_msg: >-
+      JENKINS_ADMIN_PASSWORD (or jenkins_admin_password variable) must be set
+      before deploying Jenkins. See .env.example.
+  no_log: true
 
-- name: Installation du module python-jenkins
-  pip:
-    name: python-jenkins
+- name: Ensure Whanos namespace exists
+  kubernetes.core.k8s:
     state: present
+    kind: Namespace
+    name: "{{ jenkins_namespace }}"
+    kubeconfig: "{{ kubeconfig_path }}"
 
-- name: Ajout du repository Java 17
-  apt_repository:
-    repo: ppa:openjdk-r/ppa
+- name: Create or update Jenkins admin secret
+  kubernetes.core.k8s:
     state: present
-    update_cache: yes
+    definition:
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: jenkins-admin-secret
+        namespace: "{{ jenkins_namespace }}"
+      type: Opaque
+      data:
+        jenkins-admin-user: "{{ jenkins_admin_user | b64encode }}"
+        jenkins-admin-password: "{{ jenkins_admin_password | b64encode }}"
+    kubeconfig: "{{ kubeconfig_path }}"
+  no_log: true
 
-- name: Installation de Java 17
-  apt:
-    name: openjdk-17-jdk
+- name: Render Jenkins Helm values file
+  ansible.builtin.template:
+    src: values.yml.j2
+    dest: /tmp/values.yml
+    mode: "0600"
+  no_log: true
+
+- name: Apply Kubernetes RBAC role and binding for Jenkins
+  kubernetes.core.k8s:
     state: present
-    update_cache: yes
+    definition: "{{ lookup('ansible.builtin.file', role_path + '/files/role.yml') | from_yaml_all | list }}"
+    kubeconfig: "{{ kubeconfig_path }}"
 
-- name: Ajout de la clé GPG Jenkins
-  apt_key:
-    url: https://pkg.jenkins.io/debian-stable/jenkins.io-2023.key
-    state: present
-
-- name: Ajout du repository Jenkins
-  apt_repository:
-    repo: deb https://pkg.jenkins.io/debian-stable binary/
-    state: present
-    update_cache: yes
-
-- name: Installation de Jenkins
-  apt:
+- name: Add Jenkins Helm repository
+  kubernetes.core.helm_repository:
     name: jenkins
-    state: present
-    update_cache: yes
+    repo_url: https://charts.jenkins.io
+    kubeconfig: "{{ kubeconfig_path }}"
 
-- name: Configuration des permissions Jenkins
-  file:
-    path: "{{ item }}"
-    owner: jenkins
-    group: jenkins
-    mode: '0755'
-    state: directory
-  with_items:
-    - /var/lib/jenkins
-    - /var/log/jenkins
-    - /var/cache/jenkins
-
-- name: Configuration de Java pour Jenkins
-  lineinfile:
-    path: /etc/default/jenkins
-    regexp: '^JAVA_HOME='
-    line: 'JAVA_HOME=/usr/lib/jvm/java-17-openjdk-arm64'
-    create: yes
-
-- name: Configuration du port Jenkins
-  lineinfile:
-    path: /etc/default/jenkins
-    regexp: '^HTTP_PORT='
-    line: 'HTTP_PORT=8080'
-    create: yes
-
-- name: Démarrage du service Jenkins
-  systemd:
+- name: Deploy or upgrade Jenkins via Helm
+  kubernetes.core.helm:
     name: jenkins
-    state: restarted
-    daemon_reload: yes
-    enabled: yes
+    chart_ref: "{{ jenkins_chart_ref }}"
+    release_namespace: "{{ jenkins_namespace }}"
+    create_namespace: true
+    values_files:
+      - /tmp/values.yml
+    kubeconfig: "{{ kubeconfig_path }}"
+    wait: true
+  notify: Restart Jenkins pod
 
-- name: Attente que Jenkins soit disponible
-  wait_for:
-    port: 8080
-    delay: 10
-    timeout: 300
-
-- name: Affichage du mot de passe initial Jenkins
-  command: cat /var/lib/jenkins/secrets/initialAdminPassword
-  register: jenkins_password
-  changed_when: false
-
-- name: Afficher le mot de passe
-  debug:
-    var: jenkins_password.stdout
-
-- name: Installation des plugins Jenkins
-  jenkins_plugin:
-    name: "{{ item }}"
-    state: present
-    url_username: admin
-    url_password: "{{ jenkins_password.stdout }}"
-    url: http://localhost:8080
-    timeout: 120
-  with_items:
-    - git
-    - folder
-    - workflow-aggregator
-    - parameterized-trigger
-    - docker-workflow
-    - kubernetes
-    - kubernetes-cli
-    - docker-plugin
-
-- name: Créer le dossier "Whanos base images"
-  jenkins_job:
-    name: "Whanos base images"
-    config: "{{ lookup('template', 'whanos-base-images-folder.xml.j2') }}"
-    user: admin
-    password: "{{ jenkins_password.stdout }}"
-    url: http://localhost:8080
-
-- name: Créer le dossier "Projects"
-  jenkins_job:
-    name: "Projects"
-    config: "{{ lookup('template', 'projects-folder.xml.j2') }}"
-    user: admin
-    password: "{{ jenkins_password.stdout }}"
-    url: http://localhost:8080
-
-- name: Créer le job "link-project"
-  jenkins_job:
-    name: "link-project"
-    config: "{{ lookup('template', 'link-project.xml.j2') }}"
-    user: admin
-    password: "{{ jenkins_password.stdout }}"
-    url: http://localhost:8080
-
-- name: Créer le dossier scripts Jenkins
-  file:
-    path: /var/lib/jenkins/scripts
-    state: directory
-    owner: jenkins
-    group: jenkins
-    mode: '0755'
-
-- name: Copier le script de création de job
-  template:
-    src: create-project-job.sh.j2
-    dest: /var/lib/jenkins/scripts/create-project-job.sh
-    owner: jenkins
-    group: jenkins
-    mode: '0755'
+- name: Remove temporary rendered Helm values file
+  ansible.builtin.file:
+    path: /tmp/values.yml
+    state: absent
